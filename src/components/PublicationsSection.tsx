@@ -102,11 +102,20 @@ const PublicationsSection = () => {
   return (
     <section className="py-20">
       <div className="container mx-auto px-6">
-        <div className="text-center mb-12">
-          <h2 className="text-4xl font-bold mb-4 text-foreground">Publications & Research</h2>
-          <p className="text-lg text-muted-foreground max-w-2xl mx-auto">
-            Explore my academic and professional journey.
-          </p>
+        <div className="relative overflow-hidden rounded-xl text-center mb-12 px-6 py-14 sm:py-20">
+          <img
+            src={`${import.meta.env.BASE_URL}images/chip-circuit-render.webp`}
+            alt="3D rendering of a processor chip with circuit traces"
+            className="absolute inset-0 w-full h-full object-cover object-right-bottom"
+            loading="lazy"
+          />
+          <div className="absolute inset-0 bg-gradient-to-br from-slate-950/80 via-blue-950/70 to-slate-950/80"></div>
+          <div className="relative z-10">
+            <h2 className="text-4xl font-bold mb-4 text-white">Publications & Research</h2>
+            <p className="text-lg text-blue-100 max-w-2xl mx-auto">
+              Explore my academic and professional journey.
+            </p>
+          </div>
         </div>
 
         <div className="grid gap-8 max-w-5xl mx-auto">
