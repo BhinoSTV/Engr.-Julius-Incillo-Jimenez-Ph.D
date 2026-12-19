@@ -68,18 +68,18 @@ const Header = () => {
               <span>About</span>
             </button>
             <button 
-              onClick={() => scrollToSection('cv')}
-              className="flex items-center space-x-2 text-foreground hover:text-primary transition-colors"
-            >
-              <FileText size={18} />
-              <span>CV</span>
-            </button>
-            <button 
               onClick={() => scrollToSection('research-lab')}
               className="flex items-center space-x-2 text-foreground hover:text-primary transition-colors"
             >
               <FlaskConical size={18} />
               <span>Research Lab</span>
+            </button>
+            <button 
+              onClick={() => scrollToSection('cv')}
+              className="flex items-center space-x-2 text-foreground hover:text-primary transition-colors"
+            >
+              <FileText size={18} />
+              <span>CV</span>
             </button>
             <button 
               onClick={() => scrollToSection('awards')}
@@ -133,18 +133,18 @@ const Header = () => {
                 <span>About</span>
               </button>
               <button 
-                onClick={() => scrollToSection('cv')}
-                className="flex items-center space-x-3 text-foreground hover:text-primary transition-colors py-2"
-              >
-                <FileText size={20} />
-                <span>CV</span>
-              </button>
-              <button 
                 onClick={() => scrollToSection('research-lab')}
                 className="flex items-center space-x-3 text-foreground hover:text-primary transition-colors py-2"
               >
                 <FlaskConical size={20} />
                 <span>Research Laboratory</span>
+              </button>
+              <button 
+                onClick={() => scrollToSection('cv')}
+                className="flex items-center space-x-3 text-foreground hover:text-primary transition-colors py-2"
+              >
+                <FileText size={20} />
+                <span>CV</span>
               </button>
               <button 
                 onClick={() => scrollToSection('awards')}

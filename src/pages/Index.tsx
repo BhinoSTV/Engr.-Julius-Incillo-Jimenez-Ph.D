@@ -50,8 +50,8 @@ const Index = () => {
         </div>
       </section>
       
-      <CVViewer />
       <ResearchLaboratorySection />
+      <CVViewer />
       <PublicationsSection />
       <AwardsSection />
       <ContactSection />
