@@ -1,13 +1,13 @@
 import React from 'react';
 
 /**
- * Fixed full-page backdrop: digital globe, binary digits and chart bars.
+ * Fixed full-page backdrop: hand holding a glowing globe over a network of nodes.
  * Sits behind all content; a dark overlay keeps foreground text legible.
  */
 const SiteBackground = () => (
   <div className="fixed inset-0 -z-10 bg-slate-950" aria-hidden="true">
     <img
-      src={`${import.meta.env.BASE_URL}images/digital-globe-bg.webp`}
+      src={`${import.meta.env.BASE_URL}images/hand-globe-bg.webp`}
       alt=""
       className="w-full h-full object-cover"
     />
