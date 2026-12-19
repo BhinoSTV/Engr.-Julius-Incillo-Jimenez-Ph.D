@@ -5,7 +5,7 @@ import { componentTagger } from "lovable-tagger";
 
 // https://vitejs.dev/config/
 export default defineConfig(({ mode }) => ({
-  base: mode === "development" ? "/" : "/geo-profile-spark/",
+  base: mode === "development" ? "/" : "/Engr.-Julius-Incillo-Jimenez-Ph.D/",
   server: {
     host: "::",
     port: 8080,
