@@ -702,11 +702,11 @@ const CVViewer = () => {
   };
 
   return (
-    <section id="cv" className="py-20 bg-muted/30">
+    <section id="cv" className="py-20">
       <div className="container mx-auto px-6">
         <div className="text-center mb-12">
-          <h2 className="text-4xl font-bold mb-4 text-foreground">Curriculum Vitae</h2>
-          <p className="text-lg text-muted-foreground max-w-2xl mx-auto">
+          <h2 className="text-4xl font-bold mb-4 text-white">Curriculum Vitae</h2>
+          <p className="text-lg text-blue-100 max-w-2xl mx-auto [text-shadow:0_1px_8px_rgba(2,6,23,0.95)]">
             Explore my academic and professional journey.
           </p>
         </div>
@@ -727,7 +727,7 @@ const CVViewer = () => {
           </div>
           
           <div className="flex flex-wrap gap-2 justify-center">
-            <span className="text-sm text-muted-foreground self-center mr-2">Year:</span>
+            <span className="text-sm text-blue-100 self-center mr-2">Year:</span>
             {years.map(year => (
               <Button
                 key={year}

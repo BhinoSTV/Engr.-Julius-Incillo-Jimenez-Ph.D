@@ -20,6 +20,14 @@ const HeroSection = () => {
     <section id="home" className="min-h-screen flex items-center justify-center relative overflow-hidden pt-32 sm:pt-36 md:pt-40 lg:pt-24 xl:pt-28 pb-16 sm:pb-20 md:pb-24">
       {/* Remote Sensing Themed Background */}
       <div className="absolute inset-0 bg-gradient-to-br from-slate-900 via-blue-900 to-green-900">
+        {/* Satellite imagery layer (Landsat false-color, thaw-lake tundra) */}
+        <img
+          src={`${import.meta.env.BASE_URL}images/landsat-thaw-lakes.webp`}
+          alt=""
+          aria-hidden="true"
+          className="absolute inset-0 w-full h-full object-cover opacity-30 mix-blend-luminosity"
+        />
+        <div className="absolute inset-0 bg-gradient-to-br from-slate-900/80 via-blue-900/60 to-green-900/70"></div>
         {/* Satellite orbit paths */}
         <div className="absolute inset-0 opacity-20">
           <div className="absolute top-1/4 left-1/4 w-96 h-96 border border-blue-300 rounded-full animate-spin" style={{ animationDuration: '20s' }}></div>

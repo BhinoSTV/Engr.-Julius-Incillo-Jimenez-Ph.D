@@ -10,13 +10,22 @@ const ADAL_URL =
 
 const ResearchLaboratorySection = () => {
   return (
-    <section id="research-lab" className="py-20 bg-background">
+    <section id="research-lab" className="py-20">
       <div className="container mx-auto px-6">
-        <div className="text-center mb-12">
-          <h2 className="text-4xl font-bold mb-4 text-foreground">Research Laboratory</h2>
-          <p className="text-lg text-muted-foreground max-w-2xl mx-auto">
-            Leading research initiatives in geospatial data science and technology applications
-          </p>
+        <div className="relative overflow-hidden rounded-xl text-center mb-12 px-6 py-14 sm:py-20">
+          <img
+            src={`${import.meta.env.BASE_URL}images/city-night-aerial.webp`}
+            alt="Night-time aerial view of a town with its road network and railway lit up"
+            className="absolute inset-0 w-full h-full object-cover"
+            loading="lazy"
+          />
+          <div className="absolute inset-0 bg-gradient-to-b from-slate-950/70 via-slate-950/60 to-slate-950/80"></div>
+          <div className="relative z-10">
+            <h2 className="text-4xl font-bold mb-4 text-white">Research Laboratory</h2>
+            <p className="text-lg text-blue-100 max-w-2xl mx-auto">
+              Leading research initiatives in geospatial data science and technology applications
+            </p>
+          </div>
         </div>
 
         <div className="max-w-4xl mx-auto">

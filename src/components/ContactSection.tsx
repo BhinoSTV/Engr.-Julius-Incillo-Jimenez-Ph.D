@@ -37,11 +37,20 @@ const ContactSection = () => {
   return (
     <section id="contact" className="py-20">
       <div className="container mx-auto px-6">
-        <div className="text-center mb-12">
-          <h2 className="text-4xl font-bold mb-4 text-foreground">Get in Touch</h2>
-          <p className="text-lg text-muted-foreground max-w-2xl mx-auto">
-            Interested in collaboration or have questions about my research? I'd love to hear from you.
-          </p>
+        <div className="relative overflow-hidden rounded-xl text-center mb-12 px-6 py-14 sm:py-20">
+          <img
+            src={`${import.meta.env.BASE_URL}images/network-cables-dark.webp`}
+            alt="Blue network patch cables connected to a server rack"
+            className="absolute inset-0 w-full h-full object-cover"
+            loading="lazy"
+          />
+          <div className="absolute inset-0 bg-slate-950/55"></div>
+          <div className="relative z-10">
+            <h2 className="text-4xl font-bold mb-4 text-white">Get in Touch</h2>
+            <p className="text-lg text-blue-100 max-w-2xl mx-auto">
+              Interested in collaboration or have questions about my research? I'd love to hear from you.
+            </p>
+          </div>
         </div>
 
         <div className="grid lg:grid-cols-2 gap-12 max-w-6xl mx-auto">

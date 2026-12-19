@@ -1,5 +1,6 @@
 
 import React, { useState } from 'react';
+import SiteBackground from '../components/SiteBackground';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -72,7 +73,8 @@ const Consultation = () => {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-blue-50 to-green-50">
+    <div className="min-h-screen">
+      <SiteBackground />
       {/* Header */}
       <div className="bg-white/90 backdrop-blur-sm border-b sticky top-0 z-10">
         <div className="container mx-auto px-4 sm:px-6 py-4">
@@ -95,12 +97,21 @@ const Consultation = () => {
       <div className="container mx-auto px-4 sm:px-6 py-8 sm:py-12">
         <div className="max-w-7xl mx-auto">
           {/* Introduction */}
-          <div className="text-center mb-8 sm:mb-12">
-            <h2 className="text-3xl sm:text-4xl font-bold mb-4 text-foreground">Professional Consultation Services</h2>
-            <p className="text-base sm:text-lg text-muted-foreground max-w-4xl mx-auto px-4">
-              Get expert guidance on Remote Sensing, GIS, Water Resources Management, and Climate Change Adaptation. 
-              Schedule a personalized consultation to discuss your project needs and research objectives.
-            </p>
+          <div className="relative overflow-hidden rounded-xl text-center mb-8 sm:mb-12 px-4 py-10 sm:py-16">
+            <img
+              src={`${import.meta.env.BASE_URL}images/chip-circuit-render.webp`}
+              alt="3D rendering of a processor chip with circuit traces"
+              className="absolute inset-0 w-full h-full object-cover"
+              loading="lazy"
+            />
+            <div className="absolute inset-0 bg-gradient-to-br from-slate-950/80 via-blue-950/70 to-slate-950/80"></div>
+            <div className="relative z-10">
+              <h2 className="text-3xl sm:text-4xl font-bold mb-4 text-white">Professional Consultation Services</h2>
+              <p className="text-base sm:text-lg text-blue-100 max-w-4xl mx-auto px-4">
+                Get expert guidance on Remote Sensing, GIS, Water Resources Management, and Climate Change Adaptation. 
+                Schedule a personalized consultation to discuss your project needs and research objectives.
+              </p>
+            </div>
           </div>
 
           <div className="grid lg:grid-cols-2 gap-8 lg:gap-12">
