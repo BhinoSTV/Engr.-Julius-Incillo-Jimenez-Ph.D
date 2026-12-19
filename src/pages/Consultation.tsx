@@ -1,5 +1,6 @@
 
 import React, { useState } from 'react';
+import SiteBackground from '../components/SiteBackground';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -72,7 +73,8 @@ const Consultation = () => {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-blue-50 to-green-50">
+    <div className="min-h-screen">
+      <SiteBackground />
       {/* Header */}
       <div className="bg-white/90 backdrop-blur-sm border-b sticky top-0 z-10">
         <div className="container mx-auto px-4 sm:px-6 py-4">

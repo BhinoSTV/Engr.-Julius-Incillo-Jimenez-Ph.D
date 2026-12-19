@@ -10,7 +10,7 @@ const ADAL_URL =
 
 const ResearchLaboratorySection = () => {
   return (
-    <section id="research-lab" className="py-20 bg-background">
+    <section id="research-lab" className="py-20">
       <div className="container mx-auto px-6">
         <div className="relative overflow-hidden rounded-xl text-center mb-12 px-6 py-14 sm:py-20">
           <img

@@ -7,27 +7,29 @@ import ResearchLaboratorySection from '../components/ResearchLaboratorySection';
 import PublicationsSection from '../components/PublicationsSection';
 import AwardsSection from '../components/AwardsSection';
 import ContactSection from '../components/ContactSection';
+import SiteBackground from '../components/SiteBackground';
 
 const Index = () => {
   return (
-    <div className="min-h-screen bg-background">
+    <div className="min-h-screen">
+      <SiteBackground />
       <Header />
       <HeroSection />
       
       {/* About Section */}
-      <section id="about" className="py-12 sm:py-16 lg:py-20 bg-muted/20">
+      <section id="about" className="py-12 sm:py-16 lg:py-20">
         <div className="container mx-auto px-4 sm:px-6">
           <div className="max-w-6xl mx-auto text-center">
-            <h2 className="text-3xl sm:text-4xl font-bold mb-6 sm:mb-8 text-foreground">About Me</h2>
+            <h2 className="text-3xl sm:text-4xl font-bold mb-6 sm:mb-8 text-white">About Me</h2>
             <div className="grid md:grid-cols-2 gap-8 lg:gap-12 items-center">
-              <div className="text-left space-y-4 order-2 md:order-1">
-                <p className="text-base sm:text-lg text-muted-foreground leading-relaxed">
+              <div className="text-left space-y-4 order-2 md:order-1 bg-slate-950/55 backdrop-blur-sm rounded-lg p-5 sm:p-6 border border-white/10">
+                <p className="text-base sm:text-lg text-blue-100 leading-relaxed">
                   I am Julius Incillo Jimenez, PhD, a Professional Agricultural and Biosystems Engineer 
                   (Lic.#8633) and Faculty Researcher specializing in Remote Sensing and Geographic 
                   Information Systems. Holds doctorate degrees from the Asian 
                   Institute of Technology, Thailand, and the Indian Institute of Technology, Roorkee, India.
                 </p>
-                <p className="text-base sm:text-lg text-muted-foreground leading-relaxed">
+                <p className="text-base sm:text-lg text-blue-100 leading-relaxed">
                   As Center Head of the Geospatial Data Science and Technology Center (GeoSpaDa Hub) 
                   and RS&GIS Specialist at AIT-RRC.AP, I focus on developing innovative solutions 
                   for water resources management, climate change adaptation, and sustainable 
