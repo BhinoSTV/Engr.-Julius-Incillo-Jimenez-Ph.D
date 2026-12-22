@@ -5,7 +5,7 @@ import { componentTagger } from "lovable-tagger";
 
 // https://vitejs.dev/config/
 export default defineConfig(({ mode }) => ({
-  base: mode === "development" ? "/" : "/Engr.-Julius-Incillo-Jimenez-Ph.D/",
+  base: mode === "development" || !process.env.GITHUB_ACTIONS ? "/" : "/Engr.-Julius-Incillo-Jimenez-Ph.D/",
   server: {
     host: "::",
     port: 8080,
