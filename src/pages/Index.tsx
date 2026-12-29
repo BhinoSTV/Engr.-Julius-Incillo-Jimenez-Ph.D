@@ -1,5 +1,6 @@
 
 import React from 'react';
+import { Link } from 'react-router-dom';
 import Header from '../components/Header';
 import HeroSection from '../components/HeroSection';
 import CVViewer from '../components/CVViewer';
@@ -64,6 +65,9 @@ const Index = () => {
           <p className="text-sm sm:text-base text-muted-foreground">
             © 2024 Julius Incillo Jimenez, PhD. All rights reserved. | Professional Agricultural and Biosystems Engineer | Faculty Researcher
           </p>
+          <Link to="/games" className="mt-2 inline-block text-sm sm:text-base text-foreground underline">
+            Games
+          </Link>
         </div>
       </footer>
     </div>
