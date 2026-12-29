@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Home, User, FileText, Award, Mail, FlaskConical, Calendar, Menu, X } from 'lucide-react';
+import { Home, User, FileText, Award, Mail, FlaskConical, Calendar, Gamepad2, Menu, X } from 'lucide-react';
 import { useLocation, useNavigate } from 'react-router-dom';
 
 const Header = () => {
@@ -34,6 +34,11 @@ const Header = () => {
     navigate('/consultation');
   };
 
+  const handleGames = () => {
+    setIsMobileMenuOpen(false);
+    navigate('/games');
+  };
+
   const toggleMobileMenu = () => {
     setIsMobileMenuOpen(!isMobileMenuOpen);
   };
@@ -52,54 +57,61 @@ const Header = () => {
           </div>
           
           {/* Desktop Navigation */}
-          <div className="hidden lg:flex space-x-6 xl:space-x-8">
+          <div className="hidden lg:flex items-center space-x-4 xl:space-x-5 2xl:space-x-7 whitespace-nowrap">
             <button 
               onClick={() => scrollToSection('home')}
-              className="flex items-center space-x-2 text-foreground hover:text-primary transition-colors"
+              className="flex items-center xl:space-x-2 text-foreground hover:text-primary transition-colors"
             >
-              <Home size={18} />
+              <Home size={18} className="hidden xl:block" />
               <span>Home</span>
             </button>
             <button 
               onClick={() => scrollToSection('about')}
-              className="flex items-center space-x-2 text-foreground hover:text-primary transition-colors"
+              className="flex items-center xl:space-x-2 text-foreground hover:text-primary transition-colors"
             >
-              <User size={18} />
+              <User size={18} className="hidden xl:block" />
               <span>About</span>
             </button>
             <button 
               onClick={() => scrollToSection('research-lab')}
-              className="flex items-center space-x-2 text-foreground hover:text-primary transition-colors"
+              className="flex items-center xl:space-x-2 text-foreground hover:text-primary transition-colors"
             >
-              <FlaskConical size={18} />
+              <FlaskConical size={18} className="hidden xl:block" />
               <span>Research Lab</span>
             </button>
             <button 
-              onClick={() => scrollToSection('cv')}
-              className="flex items-center space-x-2 text-foreground hover:text-primary transition-colors"
+              onClick={handleGames}
+              className="flex items-center xl:space-x-2 text-foreground hover:text-primary transition-colors"
             >
-              <FileText size={18} />
+              <Gamepad2 size={18} className="hidden xl:block" />
+              <span>Games</span>
+            </button>
+            <button 
+              onClick={() => scrollToSection('cv')}
+              className="flex items-center xl:space-x-2 text-foreground hover:text-primary transition-colors"
+            >
+              <FileText size={18} className="hidden xl:block" />
               <span>CV</span>
             </button>
             <button 
               onClick={() => scrollToSection('awards')}
-              className="flex items-center space-x-2 text-foreground hover:text-primary transition-colors"
+              className="flex items-center xl:space-x-2 text-foreground hover:text-primary transition-colors"
             >
-              <Award size={18} />
+              <Award size={18} className="hidden xl:block" />
               <span>Awards</span>
             </button>
             <button 
               onClick={handleConsultation}
-              className="flex items-center space-x-2 bg-gradient-to-r from-blue-600 to-green-600 text-white px-4 py-2 rounded-lg hover:from-blue-700 hover:to-green-700 transition-all duration-200 shadow-md hover:shadow-lg"
+              className="flex items-center xl:space-x-2 bg-gradient-to-r from-blue-600 to-green-600 text-white px-4 py-2 rounded-lg hover:from-blue-700 hover:to-green-700 transition-all duration-200 shadow-md hover:shadow-lg"
             >
-              <Calendar size={18} />
+              <Calendar size={18} className="hidden xl:block" />
               <span>Consultation</span>
             </button>
             <button 
               onClick={() => scrollToSection('contact')}
-              className="flex items-center space-x-2 text-foreground hover:text-primary transition-colors"
+              className="flex items-center xl:space-x-2 text-foreground hover:text-primary transition-colors"
             >
-              <Mail size={18} />
+              <Mail size={18} className="hidden xl:block" />
               <span>Contact</span>
             </button>
           </div>
@@ -138,6 +150,13 @@ const Header = () => {
               >
                 <FlaskConical size={20} />
                 <span>Research Laboratory</span>
+              </button>
+              <button 
+                onClick={handleGames}
+                className="flex items-center space-x-3 text-foreground hover:text-primary transition-colors py-2"
+              >
+                <Gamepad2 size={20} />
+                <span>Games</span>
               </button>
               <button 
                 onClick={() => scrollToSection('cv')}
