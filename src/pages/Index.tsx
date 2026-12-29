@@ -9,6 +9,7 @@ import PublicationsSection from '../components/PublicationsSection';
 import AwardsSection from '../components/AwardsSection';
 import ContactSection from '../components/ContactSection';
 import SiteBackground from '../components/SiteBackground';
+import VisitorCount from '../components/VisitorCount';
 
 const Index = () => {
   return (
@@ -68,6 +69,7 @@ const Index = () => {
           <Link to="/games" className="mt-2 inline-block text-sm sm:text-base text-foreground underline">
             Games
           </Link>
+          <VisitorCount />
         </div>
       </footer>
     </div>
