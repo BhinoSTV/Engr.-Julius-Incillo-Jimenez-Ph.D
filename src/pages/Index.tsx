@@ -8,6 +8,7 @@ import PublicationsSection from '../components/PublicationsSection';
 import AwardsSection from '../components/AwardsSection';
 import ContactSection from '../components/ContactSection';
 import SiteBackground from '../components/SiteBackground';
+import VisitorCount from '../components/VisitorCount';
 
 const Index = () => {
   return (
@@ -64,6 +65,7 @@ const Index = () => {
           <p className="text-sm sm:text-base text-muted-foreground">
             © 2024 Julius Incillo Jimenez, PhD. All rights reserved. | Professional Agricultural and Biosystems Engineer | Faculty Researcher
           </p>
+          <VisitorCount />
         </div>
       </footer>
     </div>
