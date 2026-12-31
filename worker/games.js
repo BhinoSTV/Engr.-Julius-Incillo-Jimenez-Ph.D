@@ -233,7 +233,7 @@ export class GameServer extends DurableObject {
       if (row.level < stars.length) stars[row.level] = row.stars;
     }
     const best = this.one('SELECT MAX(score) AS score FROM endless WHERE player = ?', player.id);
-    return { name: player.name, stars, bestEndless: best?.score ?? 0, adal: !!player.adal };
+    return { name: player.name, stars, bestEndless: best?.score ?? 0, adal: !!player.adal, ranks: { levels: this.rank('levels', player), endless: this.rank('all', player) } };
   }
 
   /**
@@ -306,6 +306,13 @@ export class GameServer extends DurableObject {
        FROM t ${mine} ORDER BY place`, ...values, list).toArray();
     const { joined } = this.one('SELECT COUNT(*) AS joined FROM players WHERE adal IN (SELECT value FROM json_each(?))', list);
     return { joined, rows };
+  }
+
+  /** A player's place on a board, or null before their first score there. */
+  rank(board, player) {
+    const { total, rows } = this.ranking(board, player);
+    const own = rows.find((r) => r.me);
+    return own ? { place: own.place, total } : null;
   }
 
   ranking(board, player) {

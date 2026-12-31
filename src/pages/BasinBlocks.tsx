@@ -5,12 +5,12 @@ import { Button } from '@/components/ui/button';
 import PlayField, { ITEM_ICONS, ITEM_NAMES } from '@/games/basin-blocks/PlayField';
 import { newGame, starsFor, type Game, type Move } from '@/games/basin-blocks/engine';
 import { CHAPTERS, LEVELS, REGIONS, type Item } from '@/games/basin-blocks/levels';
-import Ranking from '@/games/basin-blocks/Ranking';
+import Ranking, { type Board } from '@/games/basin-blocks/Ranking';
 import {
   clear, hasProgress, lastOwner, load, rememberOwner, store, withGuest, withMove, withPlayer, type Run, type Save,
 } from '@/games/basin-blocks/storage';
 import AccountPanel from '@/games/AccountPanel';
-import { ApiError, api, useAccount, type Player } from '@/games/account';
+import { ApiError, api, useAccount, type Player, type Rank } from '@/games/account';
 
 type View = 'map' | 'ranking' | 'account' | 'adventure' | 'endless';
 
@@ -39,6 +39,8 @@ const PAGES = CHAPTERS.map((chapter, i) => ({
   count: chapter.regions.reduce((n, r) => n + r.levels.length, 0),
 }));
 const pageOf = (level: number) => PAGES.findIndex((p) => level < p.first + p.count);
+
+const rankText = (rank: Rank | null) => (rank ? `Rank ${rank.place} of ${rank.total}` : 'Not ranked');
 
 const Stars = ({ count, size = 14 }: { count: number; size?: number }) => (
   <span className="flex justify-center gap-0.5" aria-hidden="true">
@@ -84,6 +86,7 @@ const BasinBlocks = () => {
   const [view, setView] = useState<View>(fromAdal ? 'account' : 'map');
   /** The chapter shown on the map; null follows the player's progress. */
   const [picked, setPicked] = useState<number | null>(null);
+  const [board, setBoard] = useState<Board>('levels');
   const [sent, setSent] = useState(0);
   const sending = useRef(false);
   const [failed, setFailed] = useState(false);
@@ -208,9 +211,23 @@ const BasinBlocks = () => {
           <Button type="button" size="sm" onClick={openEndless}>
             {save.endless?.status === 'playing' ? 'Continue endless' : 'Play endless'}
           </Button>
-          <span className="text-right text-sm text-muted-foreground">
-            Best: {save.bestEndless} | Stars: {total}/{LEVELS.length * 3}
-          </span>
+          {signedIn ? (
+            <button
+              type="button"
+              className="rounded text-right text-sm leading-tight text-muted-foreground hover:text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+              onClick={() => {
+                setBoard('levels');
+                setView('ranking');
+              }}
+            >
+              <span className="block">Stars: {total}/{LEVELS.length * 3} | {rankText(player.ranks.levels)}</span>
+              <span className="block">Endless: {save.bestEndless} | {rankText(player.ranks.endless)}</span>
+            </button>
+          ) : (
+            <span className="text-right text-sm text-muted-foreground">
+              Best: {save.bestEndless} | Stars: {total}/{LEVELS.length * 3}
+            </span>
+          )}
         </div>
         <div role="group" aria-label="Chapter" className="grid grid-cols-3 gap-2">
           {PAGES.map((p, i) => (
@@ -351,7 +368,10 @@ const BasinBlocks = () => {
               {won ? 'Play again' : 'Try again'}
             </Button>
             {counts && state !== 'unavailable' && (
-              <Button type="button" size="sm" variant="outline" onClick={() => setView(player ? 'ranking' : 'account')}>
+              <Button type="button" size="sm" variant="outline" onClick={() => {
+                setBoard(g.level === null ? 'week' : 'levels');
+                setView(player ? 'ranking' : 'account');
+              }}>
                 {player ? 'Ranking' : 'Join the ranking'}
               </Button>
             )}
@@ -404,7 +424,7 @@ const BasinBlocks = () => {
           </nav>
           <div className="min-h-0 flex-1">
             {view === 'map' && map()}
-            {view === 'ranking' && <Ranking version={sent} signedIn={!!player} onRegister={() => setView('account')} notice={notice()} />}
+            {view === 'ranking' && <Ranking board={board} onBoard={setBoard} version={sent} signedIn={!!player} onRegister={() => setView('account')} notice={notice()} />}
             {view === 'account' && (
               <div data-scroll className="h-full overflow-y-auto overscroll-contain px-1">
                 {notice()}

@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { ApiError, api } from '../account';
 
-type Board = 'week' | 'all' | 'levels';
+export type Board = 'week' | 'all' | 'levels';
 
 interface Table {
   total: number;
@@ -10,19 +10,20 @@ interface Table {
 }
 
 const BOARDS: [Board, string, string][] = [
-  ['week', 'This week', 'Best endless score since Monday, Philippine time.'],
-  ['all', 'All time', 'Best endless score ever.'],
-  ['levels', 'Levels', 'Most stars. Ties go to whoever used fewer pieces.'],
+  ['levels', 'Levels', 'Most stars in the levels. Ties go to whoever used fewer pieces.'],
+  ['week', 'Endless: week', 'Best endless score since Monday, Philippine time.'],
+  ['all', 'Endless: all', 'Best endless score ever.'],
 ];
 
 /** `version` changes when a new score has been sent, so the table reloads. */
-const Ranking = ({ version, signedIn, onRegister, notice }: {
+const Ranking = ({ board, onBoard, version, signedIn, onRegister, notice }: {
+  board: Board;
+  onBoard: (board: Board) => void;
   version: number;
   signedIn: boolean;
   onRegister: () => void;
   notice: React.ReactNode;
 }) => {
-  const [board, setBoard] = useState<Board>('week');
   const [table, setTable] = useState<Table | null>(null);
   const [error, setError] = useState('');
 
@@ -42,7 +43,7 @@ const Ranking = ({ version, signedIn, onRegister, notice }: {
     <div className="flex h-full flex-col gap-2">
       <div role="group" aria-label="Ranking" className="flex gap-2">
         {BOARDS.map(([key, label]) => (
-          <Button key={key} type="button" size="sm" variant={board === key ? 'default' : 'outline'} aria-pressed={board === key} onClick={() => setBoard(key)}>
+          <Button key={key} type="button" size="sm" variant={board === key ? 'default' : 'outline'} aria-pressed={board === key} onClick={() => onBoard(key)}>
             {label}
           </Button>
         ))}
