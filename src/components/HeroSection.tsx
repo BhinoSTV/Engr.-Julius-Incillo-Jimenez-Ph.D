@@ -1,7 +1,8 @@
 
 import React from 'react';
 import { Button } from '@/components/ui/button';
-import { Download, Mail } from 'lucide-react';
+import { Download, GraduationCap, Mail } from 'lucide-react';
+import { ADAL_PATH } from '@/lib/links';
 
 const HeroSection = () => {
   const handleDownloadCV = () => {
@@ -109,6 +110,22 @@ const HeroSection = () => {
                   Get in Touch
                 </Button>
               </div>
+
+              {/* The course site is a separate app on this domain, so this is a plain link. */}
+              <a
+                href={ADAL_PATH}
+                className="group flex items-center gap-4 max-w-xl mx-auto lg:mx-0 rounded-lg border border-white/30 bg-white/10 p-4 text-left backdrop-blur-sm transition-all duration-300 hover:bg-white/20 hover:scale-[1.02] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white animate-slideUp"
+                style={{ animationDelay: '0.7s' }}
+              >
+                <GraduationCap size={32} className="shrink-0 text-green-200" aria-hidden="true" />
+                <span className="flex-1">
+                  <span className="block font-semibold text-white sm:text-lg">ADAL learning platform</span>
+                  <span className="block text-sm text-blue-200">Lessons, quizzes and online activities for my classes</span>
+                </span>
+                <span className="shrink-0 font-semibold text-white">
+                  Open <span aria-hidden="true" className="inline-block transition-transform group-hover:translate-x-1">→</span>
+                </span>
+              </a>
             </div>
           </div>
 
