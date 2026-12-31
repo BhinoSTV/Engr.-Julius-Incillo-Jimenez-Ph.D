@@ -157,6 +157,12 @@ export function dailyGame(day: string): Game | null {
   return game && { ...game, day };
 }
 
+/** Stars for a solved ladder: 3 at par without hints, 2 with at most two extra steps or hints in all, otherwise 1. */
+export function starsForLadder(steps: number, par: number, hints: number): number {
+  const extra = Math.max(0, steps - par) + hints;
+  return extra === 0 ? 3 : extra <= 2 ? 2 : 1;
+}
+
 export const lastWord = (game: Pick<Game, 'path'>) => game.path[game.path.length - 1];
 
 /** Returns the reason a guess is not allowed, or null when it is valid. */

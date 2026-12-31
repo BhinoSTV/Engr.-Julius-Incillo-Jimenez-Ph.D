@@ -1,8 +1,10 @@
 import { addDays, isWord, today, type Game, type Mode } from './engine';
 
-// Progress and results stay in the visitor's own browser. Nothing is sent to a server.
+// Progress and results stay in the visitor's own browser. For signed-in players, a solved daily puzzle is also
+// sent to the ranking.
 const GAMES_KEY = 'word-ladder-games';
 const RESULTS_KEY = 'word-ladder-results';
+const RANKED_KEY = 'word-ladder-ranked';
 const MAX_RESULTS = 1000;
 
 export type Games = Record<Mode, Game | null>;
@@ -56,6 +58,20 @@ export function loadGames(): Games {
 }
 
 export const saveGames = (games: Games) => write(GAMES_KEY, games);
+
+/** The last daily puzzle sent to the ranking from this browser, so that it counts for one player only. */
+export interface RankedDaily {
+  day: string;
+  name: string;
+  stars: number;
+}
+
+export function loadRanked(): RankedDaily | null {
+  const saved = read(RANKED_KEY) as RankedDaily | null;
+  return typeof saved?.day === 'string' && typeof saved.name === 'string' && typeof saved.stars === 'number' ? saved : null;
+}
+
+export const saveRanked = (ranked: RankedDaily) => write(RANKED_KEY, ranked);
 
 export function loadResults(): Result[] {
   const saved = read(RESULTS_KEY);

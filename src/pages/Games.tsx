@@ -1,5 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
+import { Trophy } from 'lucide-react';
 import GamesLayout from '../components/GamesLayout';
 
 const LADDER = ['FIND', 'FINE', 'LINE'];
@@ -52,6 +53,7 @@ const BlocksPreview = () => (
 );
 
 // To add a game: create its page, add its route in App.tsx, and list it here.
+// If it earns stars, also add it to the rankings in worker/games.js (board) and GameRanking.tsx.
 const GAMES = [
   {
     path: '/games/word-ladder',
@@ -75,6 +77,16 @@ const GAMES = [
 
 const Games = () => (
   <GamesLayout title="Games" backTo="/" backLabel="Home">
+    <Link
+      to="/games/ranking"
+      className="mx-auto mb-6 flex max-w-5xl items-center gap-4 rounded-lg border bg-card p-4 text-card-foreground shadow-lg transition-shadow hover:shadow-xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+    >
+      <Trophy size={28} className="shrink-0 text-primary" aria-hidden="true" />
+      <span>
+        <span className="block text-lg font-bold">Ranking</span>
+        <span className="block text-muted-foreground">Stars from every game, together and game by game.</span>
+      </span>
+    </Link>
     <ul className="mx-auto grid max-w-5xl gap-6 sm:grid-cols-2 lg:grid-cols-3">
       {GAMES.map((game) => (
         <li key={game.path}>

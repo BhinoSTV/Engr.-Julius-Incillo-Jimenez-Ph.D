@@ -12,14 +12,16 @@ import {
   lastWord,
   newGame,
   shortestPath,
+  starsForLadder,
   today,
   type Game,
   type Level,
   type Mode,
   type WordLength,
 } from '@/games/word-ladder/engine';
+import { ApiError, api, useAccount } from '@/games/account';
 import Tiles from '@/games/word-ladder/Tiles';
-import { addResult, loadGames, loadResults, saveGames, streak, type Games } from '@/games/word-ladder/storage';
+import { addResult, loadGames, loadRanked, loadResults, saveGames, saveRanked, streak, type Games } from '@/games/word-ladder/storage';
 
 type Tab = Mode | 'stats';
 type Message = { text: string; error: boolean } | null;
@@ -82,7 +84,26 @@ const WordLadder = () => {
   const [customTo, setCustomTo] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
 
+  const { state, player } = useAccount();
+  const [ranked, setRanked] = useState(loadRanked);
+  const [rankError, setRankError] = useState('');
+
   useEffect(() => saveGames(games), [games]);
+
+  // Send a solved daily puzzle to the ranking. One that could not be sent goes with the next visit that day.
+  const { daily } = games;
+  const name = player?.name;
+  useEffect(() => {
+    if (!name || !daily?.done || daily.gaveUp || loadRanked()?.day === daily.day) return;
+    setRankError('');
+    api<{ stars: number }>('daily', { day: daily.day, path: daily.path, hints: daily.hints })
+      .then(({ stars }) => {
+        const next = { day: daily.day!, name, stars };
+        saveRanked(next);
+        setRanked(next);
+      })
+      .catch((e: ApiError) => setRankError(e.message));
+  }, [name, daily]);
 
   // Load the new daily puzzle when a tab left open overnight is used again.
   useEffect(() => {
@@ -213,6 +234,16 @@ const WordLadder = () => {
     return `Solved in ${plural(steps, 'step')}, ${score}. ${g.hints ? plural(g.hints, 'hint') : 'No hints'} used.`;
   };
 
+  const rankText = (g: Game) => {
+    if (ranked?.day === g.day) {
+      return ranked.name === name
+        ? `${plural(ranked.stars, 'star')} added to the ranking.`
+        : `These stars count for ${ranked.name}, who played on this device.`;
+    }
+    if (name) return rankError ? `Not in the ranking yet. ${rankError}` : 'Sending to the ranking';
+    return state === 'guest' ? <>To count these stars, <Link className="underline" to="/games/basin-blocks#account">sign in or register</Link>, then come back here today.</> : '';
+  };
+
   const board = (g: Game) => {
     const steps = g.path.length - 1;
     const solved = g.done && !g.gaveUp;
@@ -265,7 +296,15 @@ const WordLadder = () => {
           </div>
         ) : (
           <>
-            <p role="status" className="mt-4 rounded-md border bg-secondary p-3 font-medium">{resultText(g)}</p>
+            <p role="status" className="mt-4 rounded-md border bg-secondary p-3 font-medium">
+              {resultText(g)}
+              {mode === 'daily' && solved && (
+                <span className="mt-1 block text-sm font-normal">
+                  {plural(starsForLadder(steps, g.par, g.hints), 'star')} earned. {rankText(g)}{' '}
+                  {state !== 'unavailable' && <Link className="underline" to="/games/ranking?game=word">See the ranking</Link>}
+                </span>
+              )}
+            </p>
             {revealBest && (
               <p className="mt-3">
                 <span className="font-semibold">One shortest ladder: </span>
@@ -323,7 +362,7 @@ const WordLadder = () => {
             </li>
           ))}
         </ul>
-        <p className="mt-4 text-sm text-muted-foreground">Your results are kept in this browser only.</p>
+        <p className="mt-4 text-sm text-muted-foreground">Your results are kept in this browser. When you are signed in, solved daily puzzles also earn stars in the ranking.</p>
       </section>
     );
   };
