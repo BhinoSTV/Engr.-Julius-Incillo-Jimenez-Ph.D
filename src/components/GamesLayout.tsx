@@ -7,12 +7,15 @@ interface Props {
   title: string;
   backTo: string;
   backLabel: string;
-  /** Trims the space around the content, for games that need the whole screen. */
-  compact?: boolean;
+  /**
+   * Fits the page to the screen and stops it from scrolling, for games played by dragging.
+   * Only elements marked data-scroll still scroll, inside themselves.
+   */
+  locked?: boolean;
   children: React.ReactNode;
 }
 
-const GamesLayout = ({ title, backTo, backLabel, compact, children }: Props) => {
+const GamesLayout = ({ title, backTo, backLabel, locked, children }: Props) => {
   useEffect(() => {
     const previous = document.title;
     document.title = `${title} | Julius Incillo Jimenez, PhD`;
@@ -22,11 +25,29 @@ const GamesLayout = ({ title, backTo, backLabel, compact, children }: Props) => 
     };
   }, [title]);
 
+  useEffect(() => {
+    if (!locked) return;
+    const root = document.documentElement;
+    const previous = root.style.cssText;
+    root.style.overflow = 'hidden';
+    root.style.overscrollBehavior = 'none';
+    // Phones can still drag or bounce a page that has nothing to scroll, unless the touch itself is cancelled.
+    const hold = (e: TouchEvent) => {
+      const area = (e.target as Element).closest?.('[data-scroll]');
+      if (e.cancelable && !(area && area.scrollHeight > area.clientHeight)) e.preventDefault();
+    };
+    document.addEventListener('touchmove', hold, { passive: false });
+    return () => {
+      root.style.cssText = previous;
+      document.removeEventListener('touchmove', hold);
+    };
+  }, [locked]);
+
   return (
-    <div className="min-h-screen">
+    <div className={locked ? 'fixed inset-0 flex flex-col overflow-hidden' : 'min-h-screen'}>
       <SiteBackground />
-      <header className="sticky top-0 z-10 border-b bg-background/90 backdrop-blur-sm">
-        <div className={`container mx-auto flex items-center justify-between px-4 sm:px-6 ${compact ? 'py-2' : 'py-4'}`}>
+      <header className={`z-10 border-b bg-background/90 backdrop-blur-sm ${locked ? 'shrink-0' : 'sticky top-0'}`}>
+        <div className={`container mx-auto flex items-center justify-between px-4 sm:px-6 ${locked ? 'py-1.5' : 'py-4'}`}>
           <Link to={backTo} className="flex items-center gap-2 text-sm text-foreground hover:underline sm:text-base">
             <ArrowLeft size={18} aria-hidden="true" />
             {backLabel}
@@ -34,7 +55,7 @@ const GamesLayout = ({ title, backTo, backLabel, compact, children }: Props) => 
           <h1 className="text-lg font-bold text-primary sm:text-2xl">{title}</h1>
         </div>
       </header>
-      <main className={`container mx-auto ${compact ? 'px-2 py-2 sm:px-4' : 'px-4 py-8 sm:px-6 sm:py-12'}`}>{children}</main>
+      <main className={locked ? 'min-h-0 w-full flex-1 p-2' : 'container mx-auto px-4 py-8 sm:px-6 sm:py-12'}>{children}</main>
     </div>
   );
 };

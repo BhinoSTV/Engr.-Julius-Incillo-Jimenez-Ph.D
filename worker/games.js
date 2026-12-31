@@ -1,0 +1,262 @@
+import { DurableObject } from 'cloudflare:workers';
+import { newGame, play, starsFor } from '../src/games/basin-blocks/engine.ts';
+import { LEVELS } from '../src/games/basin-blocks/levels.ts';
+
+const COOKIE = 'games_session';
+const SESSION_DAYS = 90;
+const DAY = 24 * 60 * 60 * 1000;
+const HOUR = 60 * 60 * 1000;
+const TOP = 50;
+/** Placements checked per request. Small batches stay inside the free plan's 10 ms of processing. */
+const BATCH = 30;
+const NAME = /^[\p{L}\p{N}][\p{L}\p{N} _.-]{1,18}[\p{L}\p{N}]$/u;
+const RESERVED = /admin|moderator|official|julius|jimenez/i;
+const HEX_256 = /^[0-9a-f]{64}$/;
+
+const hex = (bytes) => Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+const random = (bytes) => hex(crypto.getRandomValues(new Uint8Array(bytes)));
+const sha256 = async (text) => hex(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))));
+const cleanName = (name) => String(name ?? '').normalize('NFKC').trim().replace(/\s+/g, ' ');
+
+/** The Monday that starts the current week, Philippine time. */
+function week(now = Date.now()) {
+  const local = new Date(now + 8 * HOUR);
+  return new Date(local.getTime() - ((local.getUTCDay() + 6) % 7) * DAY).toISOString().slice(0, 10);
+}
+
+class Refusal extends Error {
+  constructor(status, message) {
+    super(message);
+    this.status = status;
+  }
+}
+
+/** Player accounts and rankings. One object holds them all. */
+export class GameServer extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env);
+    this.sql = ctx.storage.sql;
+    this.sql.exec(`
+      CREATE TABLE IF NOT EXISTS players (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, key TEXT NOT NULL UNIQUE,
+        salt TEXT NOT NULL, password TEXT NOT NULL, recovery TEXT NOT NULL, created INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, player INTEGER NOT NULL, expires INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS endless (
+        player INTEGER NOT NULL, week TEXT NOT NULL, score INTEGER NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (player, week));
+      CREATE TABLE IF NOT EXISTS levels (
+        player INTEGER NOT NULL, level INTEGER NOT NULL, stars INTEGER NOT NULL, pieces INTEGER NOT NULL, at INTEGER NOT NULL,
+        PRIMARY KEY (player, level));
+      CREATE TABLE IF NOT EXISTS replays (player INTEGER NOT NULL, level INTEGER NOT NULL, game TEXT NOT NULL, PRIMARY KEY (player, level));
+      CREATE TABLE IF NOT EXISTS attempts (key TEXT PRIMARY KEY, count INTEGER NOT NULL, until INTEGER NOT NULL);
+    `);
+  }
+
+  one(query, ...values) {
+    return this.sql.exec(query, ...values).toArray()[0] ?? null;
+  }
+
+  /** Counts an attempt and refuses once there are too many in the period. */
+  limit(key, max, period) {
+    const now = Date.now();
+    this.sql.exec('DELETE FROM attempts WHERE until < ?', now);
+    const { count } = this.one(
+      'INSERT INTO attempts VALUES (?, 1, ?) ON CONFLICT (key) DO UPDATE SET count = count + 1 RETURNING count', key, now + period);
+    if (count > max) throw new Refusal(429, 'Too many attempts. Please wait a while and try again.');
+  }
+
+  async fetch(request) {
+    const url = new URL(request.url);
+    const action = url.pathname.slice('/api/games/'.length);
+    try {
+      const token = /(?:^|;\s*)games_session=([0-9a-f]{64})/.exec(request.headers.get('Cookie') ?? '')?.[1];
+      const tokenHash = token && (await sha256(token));
+      const player = tokenHash
+        ? this.one('SELECT p.* FROM sessions s JOIN players p ON p.id = s.player WHERE s.token = ? AND s.expires > ?', tokenHash, Date.now())
+        : null;
+
+      if (request.method === 'GET') {
+        if (action === 'me') return this.reply({ player: player && this.profile(player) });
+        if (action === 'ranking') return this.reply(this.ranking(url.searchParams.get('board'), player));
+        throw new Refusal(404, 'Not found.');
+      }
+      if (request.method !== 'POST') throw new Refusal(405, 'Not allowed.');
+      // Only this site's own pages may change anything.
+      if (request.headers.get('Origin') !== url.origin) throw new Refusal(403, 'Not allowed from another site.');
+      const text = await request.text();
+      if (text.length > 4000) throw new Refusal(413, 'Too large.');
+      let body;
+      try {
+        body = JSON.parse(text || '{}') ?? {};
+      } catch {
+        throw new Refusal(400, 'Not readable.');
+      }
+      const ip = request.headers.get('CF-Connecting-IP') ?? 'local';
+
+      if (action === 'register') return await this.register(body, ip);
+      if (action === 'login') return await this.login(body, ip);
+      if (action === 'recover') return await this.recover(body, ip);
+      if (action === 'logout') {
+        if (tokenHash) this.sql.exec('DELETE FROM sessions WHERE token = ?', tokenHash);
+        return this.reply({ player: null }, '');
+      }
+      if (!player) throw new Refusal(401, 'Please sign in again.');
+      if (action === 'run') return this.reply(this.run(body, player));
+      if (action === 'delete') {
+        this.limit(`login:${ip}:${player.key}`, 10, HOUR / 4);
+        if (!(await this.matches(player, body.password))) throw new Refusal(403, 'That password is not right.');
+        for (const table of ['sessions', 'endless', 'levels', 'replays']) this.sql.exec(`DELETE FROM ${table} WHERE player = ?`, player.id);
+        this.sql.exec('DELETE FROM players WHERE id = ?', player.id);
+        return this.reply({ player: null }, '');
+      }
+      throw new Refusal(404, 'Not found.');
+    } catch (error) {
+      if (error instanceof Refusal) return this.reply({ error: error.message }, undefined, error.status);
+      throw error;
+    }
+  }
+
+  /** `token` sets the session cookie; an empty one clears it. */
+  reply(data, token, status = 200) {
+    const headers = { 'Cache-Control': 'no-store' };
+    if (token !== undefined) {
+      headers['Set-Cookie'] =
+        `${COOKIE}=${token}; Path=/api/games; Max-Age=${token ? SESSION_DAYS * 86400 : 0}; Secure; HttpOnly; SameSite=Strict`;
+    }
+    return Response.json(data, { status, headers });
+  }
+
+  // The browser stretches the password (PBKDF2, see src/games/account.ts) and sends only the result, so this
+  // server never sees the password. The result is hashed again here, so a stolen table cannot be used to sign in.
+  async matches(player, password) {
+    return HEX_256.test(password) && (await sha256(player.salt + password)) === player.password;
+  }
+
+  async signIn(player, extra = {}) {
+    const token = random(32);
+    const now = Date.now();
+    this.sql.exec('DELETE FROM sessions WHERE expires < ?', now);
+    this.sql.exec('INSERT INTO sessions VALUES (?, ?, ?)', await sha256(token), player.id, now + SESSION_DAYS * DAY);
+    return this.reply({ player: this.profile(player), ...extra }, token);
+  }
+
+  async credentials(password) {
+    if (!HEX_256.test(password)) throw new Refusal(400, 'Not readable.');
+    const salt = random(16);
+    const code = random(10).toUpperCase().match(/.{5}/g).join('-');
+    return { salt, password: await sha256(salt + password), code, recovery: await sha256(salt + code) };
+  }
+
+  async register(body, ip) {
+    const name = cleanName(body.name);
+    if (!NAME.test(name)) throw new Refusal(400, 'Use 3 to 20 letters or numbers. Spaces, dots and dashes are fine in between.');
+    if (RESERVED.test(name)) throw new Refusal(400, 'That name is reserved. Please choose another.');
+    // Generous, because a whole class can share one internet address.
+    this.limit(`register:${ip}`, 100, DAY);
+    const c = await this.credentials(body.password);
+    const player = this.one(
+      'INSERT INTO players (name, key, salt, password, recovery, created) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (key) DO NOTHING RETURNING *',
+      name, name.toLowerCase(), c.salt, c.password, c.recovery, Date.now());
+    if (!player) throw new Refusal(409, 'That name is taken. Please choose another.');
+    return this.signIn(player, { recovery: c.code });
+  }
+
+  find(body, ip) {
+    const key = cleanName(body.name).toLowerCase();
+    this.limit(`login:${ip}:${key}`, 10, HOUR / 4);
+    this.limit(`login:${key}`, 100, HOUR);
+    return this.one('SELECT * FROM players WHERE key = ?', key);
+  }
+
+  async login(body, ip) {
+    const player = this.find(body, ip);
+    if (!player || !(await this.matches(player, body.password))) throw new Refusal(403, 'That name and password do not match.');
+    return this.signIn(player);
+  }
+
+  async recover(body, ip) {
+    const player = this.find(body, ip);
+    const letters = String(body.recovery ?? '').toUpperCase().replace(/[^0-9A-F]/g, '');
+    const code = letters.match(/.{1,5}/g)?.join('-') ?? '';
+    if (!player || (await sha256(player.salt + code)) !== player.recovery) {
+      throw new Refusal(403, 'That name and recovery code do not match.');
+    }
+    const c = await this.credentials(body.password);
+    this.sql.exec('UPDATE players SET salt = ?, password = ?, recovery = ? WHERE id = ?', c.salt, c.password, c.recovery, player.id);
+    this.sql.exec('DELETE FROM sessions WHERE player = ?', player.id);
+    return this.signIn(player, { recovery: c.code });
+  }
+
+  profile(player) {
+    const stars = LEVELS.map(() => 0);
+    for (const row of this.sql.exec('SELECT level, stars FROM levels WHERE player = ?', player.id)) {
+      if (row.level < stars.length) stars[row.level] = row.stars;
+    }
+    const best = this.one('SELECT MAX(score) AS score FROM endless WHERE player = ?', player.id);
+    return { name: player.name, stars, bestEndless: best?.score ?? 0 };
+  }
+
+  /**
+   * Replays the next placements of a game and records what it earns. The score always comes from the replay,
+   * never from the browser. `from` is how many placements were sent before; 0 starts over.
+   */
+  run(body, player) {
+    this.limit(`run:${player.id}`, 3000, HOUR);
+    const { level, seed, from, moves } = body;
+    const valid =
+      (level === null || (Number.isInteger(level) && level >= 0 && level < LEVELS.length)) &&
+      Number.isInteger(seed) && seed >= 0 && seed < 2 ** 32 && Number.isInteger(from) && from >= 0 &&
+      Array.isArray(moves) && moves.length > 0 && moves.length <= BATCH &&
+      moves.every((m) => Number.isInteger(m) && m >= 0 && m < 3 * 64);
+    if (!valid) throw new Refusal(400, 'Not readable.');
+
+    const slot = level ?? -1;
+    let game;
+    if (from === 0) game = { ...newGame(level, seed), moves: null };
+    else {
+      const saved = this.one('SELECT game FROM replays WHERE player = ? AND level = ?', player.id, slot);
+      game = saved && JSON.parse(saved.game);
+      if (!game || game.seed !== seed || game.placed !== from) throw new Refusal(409, 'Out of step. Send the game from the start.');
+    }
+    for (const m of moves) {
+      const move = play(game, Math.floor(m / 64), Math.floor((m % 64) / 8), m % 8);
+      if (!move) throw new Refusal(422, 'This game does not follow the rules.');
+      game = move.game;
+    }
+
+    if (game.status === 'playing') {
+      this.sql.exec('INSERT OR REPLACE INTO replays VALUES (?, ?, ?)', player.id, slot, JSON.stringify(game));
+    } else {
+      this.sql.exec('DELETE FROM replays WHERE player = ? AND level = ?', player.id, slot);
+    }
+    const now = Date.now();
+    if (level === null) {
+      this.sql.exec(
+        `INSERT INTO endless VALUES (?, ?, ?, ?) ON CONFLICT DO UPDATE SET score = excluded.score, at = excluded.at
+         WHERE excluded.score > score`, player.id, week(now), game.score, now);
+    } else if (game.status === 'won') {
+      this.sql.exec(
+        `INSERT INTO levels VALUES (?, ?, ?, ?, ?) ON CONFLICT DO UPDATE SET stars = excluded.stars, pieces = excluded.pieces, at = excluded.at
+         WHERE excluded.pieces < pieces`, player.id, level, starsFor(game), game.placed, now);
+    }
+    return { score: game.score };
+  }
+
+  /** The top players, plus the signed-in player's own row when lower down. Ties go to whoever got there first. */
+  ranking(board, player) {
+    const boards = {
+      week: ['SELECT player, score, 0 AS pieces, at FROM endless WHERE week = ?', week()],
+      all: ['SELECT player, MAX(score) AS score, 0 AS pieces, at FROM endless GROUP BY player'],
+      levels: ['SELECT player, SUM(stars) AS score, SUM(pieces) AS pieces, MAX(at) AS at FROM levels GROUP BY player'],
+    };
+    if (!Object.hasOwn(boards, board ?? '')) throw new Refusal(404, 'Not found.');
+    const [query, ...values] = boards[board];
+    const rows = this.sql.exec(
+      `WITH t AS (${query}), r AS (SELECT *, ROW_NUMBER() OVER (ORDER BY score DESC, pieces, at) AS place, COUNT(*) OVER () AS total FROM t)
+       SELECT r.place, r.score, r.pieces, r.total, p.name, r.player = ? AS me FROM r JOIN players p ON p.id = r.player
+       WHERE r.place <= ${TOP} OR r.player = ? ORDER BY r.place`, ...values, player?.id ?? 0, player?.id ?? 0).toArray();
+    return {
+      total: rows[0]?.total ?? 0,
+      rows: rows.map((r) => ({ place: r.place, name: r.name, score: r.score, pieces: r.pieces, me: !!r.me })),
+    };
+  }
+}

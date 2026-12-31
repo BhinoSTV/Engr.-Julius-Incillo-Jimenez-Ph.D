@@ -1,5 +1,8 @@
 import { LEVELS, type Item } from './levels';
 
+// The server replays ranked games with this same file (worker/games.js), so a game must depend only on its
+// seed and moves. Changing the rules, shapes or levels makes unsent and half-played games unrankable.
+
 export const SIZE = 8;
 export const COLORS = 6;
 const CELLS = SIZE * SIZE;
@@ -34,6 +37,11 @@ export interface Game {
   got: Record<Item, number>;
   placed: number;
   status: 'playing' | 'won' | 'lost';
+  /** Where the random sequence that deals the pieces starts, and where it is now. */
+  seed: number;
+  random: number;
+  /** Every placement so far, as slot * 64 + square. Null for games saved before rankings existed. */
+  moves: number[] | null;
 }
 
 export interface Shape {
@@ -62,7 +70,6 @@ export const SHAPES: Shape[] = DRAWINGS.map(([drawing]) => {
 });
 const BAG = DRAWINGS.flatMap(([, weight], i) => Array<number>(weight).fill(i));
 
-const pick = (n: number) => Math.floor(Math.random() * n);
 
 export function fits(board: Board, shape: number, row: number, col: number): boolean {
   const s = SHAPES[shape];
@@ -138,27 +145,37 @@ function missingItems(game: Game): Item[] {
   });
 }
 
-function deal(game: Game): Piece[] {
+/** Deals three pieces and returns them with the next random state (mulberry32). */
+function deal(game: Game): { tray: Piece[]; random: number } {
+  let random = game.random;
+  const pick = (n: number) => {
+    random = (random + 0x6d2b79f5) | 0;
+    let t = Math.imul(random ^ (random >>> 15), 1 | random);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) % n;
+  };
   const missing = missingItems(game);
   let pieces: Piece[] = [];
   // Every deal can be placed in full if played well, unless the board is too tight to find one.
-  for (let attempt = 0; attempt < 40; attempt++) {
+  for (let attempt = 0; attempt < 12; attempt++) {
     pieces = Array.from({ length: 3 }, () => {
       const shape = BAG[pick(BAG.length)];
       const piece: Piece = { shape, color: pick(COLORS) };
-      if (missing.length && Math.random() < 0.65) {
+      if (missing.length && pick(100) < 65) {
         piece.item = { square: pick(SHAPES[shape].squares.length), kind: missing[pick(missing.length)] };
       }
       return piece;
     });
-    if (placeable(game.board, pieces, { left: 400 })) break;
+    if (placeable(game.board, pieces, { left: 200 })) break;
   }
-  return pieces;
+  return { tray: pieces, random };
 }
 
 const ITEM_CODES: Record<string, Item> = { w: 'water', s: 'seed', u: 'sun' };
 
-export function newGame(level: number | null): Game {
+export const newSeed = () => crypto.getRandomValues(new Uint32Array(1))[0];
+
+export function newGame(level: number | null, seed = newSeed()): Game {
   const map = level === null ? '.'.repeat(CELLS) : LEVELS[level].map.join('');
   const board: Board = Array.from(map, (ch, i) => {
     if (ch === '.') return null;
@@ -169,8 +186,9 @@ export function newGame(level: number | null): Game {
   const game: Game = {
     level, board, tray: [], score: 0, combo: 0, idle: 0,
     got: { water: 0, seed: 0, sun: 0 }, placed: 0, status: 'playing',
+    seed, random: seed | 0, moves: [],
   };
-  return { ...game, tray: deal(game) };
+  return { ...game, ...deal(game) };
 }
 
 const goalMet = (game: Game) => {
@@ -216,10 +234,11 @@ export function play(game: Game, slot: number, row: number, col: number): Move |
     idle,
     got,
     placed: game.placed + 1,
+    moves: game.moves && [...game.moves, slot * CELLS + row * SIZE + col],
   };
   if (goalMet(next)) next.status = 'won';
   else {
-    if (next.tray.every((p) => !p)) next.tray = deal(next);
+    if (next.tray.every((p) => !p)) Object.assign(next, deal(next));
     if (!next.tray.some((p) => p && fitsAnywhere(next.board, p.shape))) next.status = 'lost';
   }
   return { game: next, lines, points, cleared };

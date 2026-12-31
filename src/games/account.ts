@@ -1,0 +1,69 @@
+import { useCallback, useEffect, useState } from 'react';
+
+// Player accounts, shared by any game that has a ranking. The server side is worker/games.js.
+
+export interface Player {
+  name: string;
+  /** Basin Blocks: best stars per level and best endless score. */
+  stars: number[];
+  bestEndless: number;
+}
+
+export class ApiError extends Error {
+  /** `status` is 0 when the server could not be reached. */
+  constructor(readonly status: number, message: string) {
+    super(message);
+  }
+}
+
+export async function api<T>(action: string, body?: unknown): Promise<T> {
+  let response: Response;
+  try {
+    response = await fetch(`/api/games/${action}`, body === undefined ? {} : { method: 'POST', body: JSON.stringify(body) });
+  } catch {
+    throw new ApiError(0, 'No connection. Please try again when you are online.');
+  }
+  // The GitHub Pages copy and `npm run dev` have no server, so they answer with a web page instead.
+  const data = response.headers.get('Content-Type')?.includes('json') ? await response.json().catch(() => null) : null;
+  if (!data) throw new ApiError(response.status === 404 || response.ok ? 404 : 0, 'The ranking is not available right now.');
+  if (!response.ok) throw new ApiError(response.status, data.error ?? 'Something went wrong. Please try again.');
+  return data;
+}
+
+/** Turns the password into a key on this device, slowly on purpose. The password itself is never sent. */
+export async function stretch(name: string, password: string): Promise<string> {
+  const bytes = (s: string) => new TextEncoder().encode(s.normalize('NFKC'));
+  const account = name.normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase();
+  const key = await crypto.subtle.importKey('raw', bytes(password), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits(
+    { name: 'PBKDF2', hash: 'SHA-256', iterations: 600_000, salt: bytes(`drjuliusjimenez-games:${account}`) }, key, 256);
+  return Array.from(new Uint8Array(bits), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+export type AccountState = 'loading' | 'unavailable' | 'offline' | 'guest' | 'player';
+
+export function useAccount() {
+  const [state, setState] = useState<AccountState>('loading');
+  const [player, setPlayer] = useState<Player | null>(null);
+
+  const accept = useCallback((next: Player | null) => {
+    setPlayer(next);
+    setState(next ? 'player' : 'guest');
+  }, []);
+
+  const refresh = useCallback(
+    () =>
+      api<{ player: Player | null }>('me')
+        .then((data) => accept(data.player))
+        .catch((e: ApiError) => setState(e.status === 404 ? 'unavailable' : 'offline')),
+    [accept],
+  );
+
+  useEffect(() => {
+    refresh();
+    window.addEventListener('online', refresh);
+    return () => window.removeEventListener('online', refresh);
+  }, [refresh]);
+
+  return { state, player, accept, refresh };
+}
