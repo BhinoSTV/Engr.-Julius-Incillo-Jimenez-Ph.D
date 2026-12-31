@@ -1,14 +1,15 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { ApiError, api, stretch, type AccountState, type Player } from './account';
+import { ADAL_DOOR, ApiError, adalPass, api, stretch, type AccountState, type Player } from './account';
 
-type Form = 'register' | 'login' | 'recover';
+type Form = 'register' | 'login' | 'recover' | 'adal';
 
 const FORMS: Record<Form, { title: string; submit: string }> = {
   register: { title: 'Create an account', submit: 'Register' },
   login: { title: 'Sign in', submit: 'Sign in' },
   recover: { title: 'Set a new password', submit: 'Set new password' },
+  adal: { title: 'Choose your player name', submit: 'Join the ranking' },
 };
 
 interface Props {
@@ -19,9 +20,11 @@ interface Props {
   onChange: (player: Player | null, addGuestScores: boolean) => void;
   onDelete: () => void;
   onRetry: () => void;
+  /** Arrived from ADAL to sign in with that account. */
+  fromAdal: boolean;
 }
 
-const AccountPanel = ({ state, player, guestScores, onChange, onDelete, onRetry }: Props) => {
+const AccountPanel = ({ state, player, guestScores, onChange, onDelete, onRetry, fromAdal }: Props) => {
   const [form, setForm] = useState<Form>('register');
   const [name, setName] = useState('');
   const [password, setPassword] = useState('');
@@ -51,8 +54,31 @@ const AccountPanel = ({ state, player, guestScores, onChange, onDelete, onRetry 
     setBusy(false);
   };
 
+  const withAdal = (chosen?: string, mayLeave = true) =>
+    attempt(async () => {
+      const pass = await adalPass();
+      if (!pass) {
+        if (mayLeave) window.location.href = ADAL_DOOR;
+        else setError('You are not signed in to ADAL yet. Tap Continue with ADAL.');
+        return;
+      }
+      const data = await api<{ player: Player | null }>('adal', { pass, name: chosen });
+      if (data.player) onChange(data.player, guestScores && addScores);
+      else open('adal');
+    });
+
+  // Coming back from ADAL, carry on without another tap. Never sends the person there again by itself.
+  const arrived = useRef(fromAdal);
+  useEffect(() => {
+    if (!arrived.current || state !== 'guest') return;
+    arrived.current = false;
+    withAdal(undefined, false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state]);
+
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (form === 'adal') return withAdal(name);
     if (form !== 'login' && password.length < 8) return setError('Use a password of at least 8 characters.');
     attempt(async () => {
       const data = await api<{ player: Player; recovery?: string }>(form, {
@@ -82,7 +108,7 @@ const AccountPanel = ({ state, player, guestScores, onChange, onDelete, onRetry 
       <div className="space-y-4">
         <div>
           <h2 className="text-lg font-bold">Signed in as {player.name}</h2>
-          <p className="text-sm text-muted-foreground">Your finished games count in the ranking.</p>
+          <p className="text-sm text-muted-foreground">Your finished games count in the ranking.{player.adal && ' You sign in with ADAL.'}</p>
         </div>
         {newCode && (
           <div className="rounded-md border bg-secondary p-3">
@@ -116,18 +142,25 @@ const AccountPanel = ({ state, player, guestScores, onChange, onDelete, onRetry 
             onSubmit={(e) => {
               e.preventDefault();
               attempt(async () => {
-                await api('delete', { password: await stretch(player.name, password) });
+                if (player.adal) {
+                  const pass = await adalPass();
+                  if (!pass) throw new ApiError(401, 'Sign in to ADAL first, then come back here to delete.');
+                  await api('delete', { pass });
+                } else await api('delete', { password: await stretch(player.name, password) });
                 setDeleting(false);
                 onDelete();
                 onChange(null, false);
               });
             }}
           >
-            <p>This permanently removes your account and your scores from the ranking.</p>
-            <label className="block text-sm font-semibold">
+            <p>
+              This permanently removes your account and your scores from the ranking.
+              {player.adal && ' Your ADAL account and coursework are not affected.'}
+            </p>
+            {!player.adal && <label className="block text-sm font-semibold">
               Password
               <Input className="mt-1 text-base" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
-            </label>
+            </label>}
             <div className="flex gap-2">
               <Button type="submit" variant="destructive" disabled={busy}>Delete permanently</Button>
               <Button type="button" variant="outline" onClick={() => { setDeleting(false); setError(''); setPassword(''); }}>Keep account</Button>
@@ -145,6 +178,7 @@ const AccountPanel = ({ state, player, guestScores, onChange, onDelete, onRetry 
         <h2 className="text-lg font-bold">{FORMS[form].title}</h2>
         <p className="text-sm text-muted-foreground">
           {form === 'register' && 'Join the ranking. No email needed. As a guest, your scores stay on this device only.'}
+          {form === 'adal' && 'Your ADAL account is confirmed. Your real name, email and student number are not shared with the game.'}
           {form === 'login' && 'Play under your name on any device.'}
           {form === 'recover' && 'Use the recovery code you were given when you registered.'}
         </p>
@@ -155,10 +189,20 @@ const AccountPanel = ({ state, player, guestScores, onChange, onDelete, onRetry 
           <button type="button" className="font-semibold underline" onClick={onRetry}>Try again</button>
         </p>
       )}
+      {(form === 'register' || form === 'login') && (
+        <div className="rounded-md border bg-secondary p-3">
+          <p className="text-sm">
+            <span className="font-semibold">In one of Dr. Jimenez's classes?</span> Use your ADAL account, with no new password.
+          </p>
+          <Button type="button" size="sm" className="mt-2" disabled={busy || state !== 'guest'} onClick={() => withAdal()}>
+            Continue with ADAL
+          </Button>
+        </div>
+      )}
       <label className="block text-sm font-semibold">
         Player name
         <Input className="mt-1 text-base" autoComplete="username" autoCapitalize="none" spellCheck={false} required minLength={3} maxLength={20} value={name} onChange={(e) => setName(e.target.value)} />
-        {form === 'register' && <span className="mt-1 block font-normal text-muted-foreground">Everyone can see this. Use a nickname, not your full name.</span>}
+        {(form === 'register' || form === 'adal') && <span className="mt-1 block font-normal text-muted-foreground">Everyone can see this. Use a nickname, not your full name.</span>}
       </label>
       {form === 'recover' && (
         <label className="block text-sm font-semibold">
@@ -166,11 +210,11 @@ const AccountPanel = ({ state, player, guestScores, onChange, onDelete, onRetry 
           <Input className="mt-1 text-base" autoComplete="off" autoCapitalize="characters" spellCheck={false} required value={code} onChange={(e) => setCode(e.target.value)} />
         </label>
       )}
-      <label className="block text-sm font-semibold">
+      {form !== 'adal' && <label className="block text-sm font-semibold">
         {form === 'recover' ? 'New password' : 'Password'}
         <Input className="mt-1 text-base" type="password" autoComplete={form === 'login' ? 'current-password' : 'new-password'} required maxLength={100} value={password} onChange={(e) => setPassword(e.target.value)} />
         {form !== 'login' && <span className="mt-1 block font-normal text-muted-foreground">At least 8 characters.</span>}
-      </label>
+      </label>}
       {guestScores && (
         <label className="flex items-start gap-2 text-sm">
           <input type="checkbox" className="mt-0.5 h-4 w-4" checked={addScores} onChange={(e) => setAddScores(e.target.checked)} />
