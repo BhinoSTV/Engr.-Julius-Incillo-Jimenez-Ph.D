@@ -1,0 +1,232 @@
+import { LEVELS, type Item } from './levels';
+
+export const SIZE = 8;
+export const COLORS = 6;
+const CELLS = SIZE * SIZE;
+/** A combo ends after this many pieces in a row that clear nothing. */
+const COMBO_PATIENCE = 3;
+const MAX_COMBO = 5;
+
+export interface Block {
+  color: number;
+  item?: Item;
+  rock?: boolean;
+}
+export type Board = (Block | null)[];
+
+export interface Piece {
+  /** Index into SHAPES. */
+  shape: number;
+  color: number;
+  /** One square of the piece may carry an item. */
+  item?: { square: number; kind: Item };
+}
+
+export interface Game {
+  /** Index into LEVELS, or null for endless play. */
+  level: number | null;
+  board: Board;
+  tray: (Piece | null)[];
+  score: number;
+  combo: number;
+  /** Pieces placed since the last clear. */
+  idle: number;
+  got: Record<Item, number>;
+  placed: number;
+  status: 'playing' | 'won' | 'lost';
+}
+
+export interface Shape {
+  squares: [number, number][];
+  rows: number;
+  cols: number;
+}
+
+// Each drawing lists its rows; the number is how often it is dealt.
+const DRAWINGS: [string, number][] = [
+  ['#', 2], ['##', 3], ['#/#', 3], ['###', 4], ['#/#/#', 4], ['####', 3], ['#/#/#/#', 3], ['#####', 2], ['#/#/#/#/#', 2],
+  ['##/##', 5], ['###/###', 3], ['##/##/##', 3], ['###/###/###', 2],
+  ['##/#.', 2], ['##/.#', 2], ['#./##', 2], ['.#/##', 2],
+  ['#./#./##', 2], ['.#/.#/##', 2], ['##/#./#.', 2], ['##/.#/.#', 2], ['###/#..', 2], ['###/..#', 2], ['#../###', 2], ['..#/###', 2],
+  ['###/.#.', 2], ['.#./###', 2], ['#./##/#.', 2], ['.#/##/.#', 2],
+  ['##./.##', 1], ['.##/##.', 1], ['#./##/.#', 1], ['.#/##/#.', 1],
+  ['###/#../#..', 1], ['###/..#/..#', 1], ['#../#../###', 1], ['..#/..#/###', 1],
+];
+
+export const SHAPES: Shape[] = DRAWINGS.map(([drawing]) => {
+  const lines = drawing.split('/');
+  const squares = lines.flatMap((line, r) =>
+    Array.from(line).flatMap((ch, c): [number, number][] => (ch === '#' ? [[r, c]] : [])),
+  );
+  return { squares, rows: lines.length, cols: lines[0].length };
+});
+const BAG = DRAWINGS.flatMap(([, weight], i) => Array<number>(weight).fill(i));
+
+const pick = (n: number) => Math.floor(Math.random() * n);
+
+export function fits(board: Board, shape: number, row: number, col: number): boolean {
+  const s = SHAPES[shape];
+  if (row < 0 || col < 0 || row + s.rows > SIZE || col + s.cols > SIZE) return false;
+  return s.squares.every(([r, c]) => !board[(row + r) * SIZE + col + c]);
+}
+
+export function fitsAnywhere(board: Board, shape: number): boolean {
+  for (let i = 0; i < CELLS; i++) if (fits(board, shape, Math.floor(i / SIZE), i % SIZE)) return true;
+  return false;
+}
+
+/** The squares in every full row and column, and how many lines that is. */
+function fullLines(board: Board): { lines: number; cells: Set<number> } {
+  const cells = new Set<number>();
+  let lines = 0;
+  for (let a = 0; a < SIZE; a++) {
+    const row = Array.from({ length: SIZE }, (_, b) => a * SIZE + b);
+    const col = Array.from({ length: SIZE }, (_, b) => b * SIZE + a);
+    for (const line of [row, col]) {
+      if (line.every((i) => board[i])) {
+        lines++;
+        line.forEach((i) => cells.add(i));
+      }
+    }
+  }
+  return { lines, cells };
+}
+
+function put(board: Board, piece: Piece, row: number, col: number): Board {
+  const next = board.slice();
+  SHAPES[piece.shape].squares.forEach(([r, c], i) => {
+    const block: Block = { color: piece.color };
+    if (piece.item?.square === i) block.item = piece.item.kind;
+    next[(row + r) * SIZE + col + c] = block;
+  });
+  return next;
+}
+
+function sweep(board: Board, cells: Set<number>): Board {
+  // A rock cracks into an ordinary block the first time.
+  return board.map((b, i) => (cells.has(i) ? (b?.rock ? { color: b.color } : null) : b));
+}
+
+/** Squares that would clear if the piece landed here. */
+export const wouldClear = (board: Board, piece: Piece, row: number, col: number) =>
+  fullLines(put(board, piece, row, col)).cells;
+
+/** Whether all the pieces can be placed in some order, within a search limit. */
+function placeable(board: Board, pieces: Piece[], budget: { left: number }): boolean {
+  if (!pieces.length) return true;
+  for (let p = 0; p < pieces.length; p++) {
+    const rest = pieces.filter((_, i) => i !== p);
+    for (let i = 0; i < CELLS; i++) {
+      const row = Math.floor(i / SIZE);
+      const col = i % SIZE;
+      if (!fits(board, pieces[p].shape, row, col)) continue;
+      if (budget.left-- <= 0) return false;
+      const next = put(board, pieces[p], row, col);
+      if (placeable(sweep(next, fullLines(next).cells), rest, budget)) return true;
+    }
+  }
+  return false;
+}
+
+/** Items a level still needs beyond those already on the board. */
+function missingItems(game: Game): Item[] {
+  if (game.level === null) return [];
+  const { goal } = LEVELS[game.level];
+  return (['water', 'seed', 'sun'] as Item[]).filter((kind) => {
+    const waiting = game.board.filter((b) => b?.item === kind).length;
+    return (goal[kind] ?? 0) > game.got[kind] + waiting;
+  });
+}
+
+function deal(game: Game): Piece[] {
+  const missing = missingItems(game);
+  let pieces: Piece[] = [];
+  // Every deal can be placed in full if played well, unless the board is too tight to find one.
+  for (let attempt = 0; attempt < 40; attempt++) {
+    pieces = Array.from({ length: 3 }, () => {
+      const shape = BAG[pick(BAG.length)];
+      const piece: Piece = { shape, color: pick(COLORS) };
+      if (missing.length && Math.random() < 0.65) {
+        piece.item = { square: pick(SHAPES[shape].squares.length), kind: missing[pick(missing.length)] };
+      }
+      return piece;
+    });
+    if (placeable(game.board, pieces, { left: 400 })) break;
+  }
+  return pieces;
+}
+
+const ITEM_CODES: Record<string, Item> = { w: 'water', s: 'seed', u: 'sun' };
+
+export function newGame(level: number | null): Game {
+  const map = level === null ? '.'.repeat(CELLS) : LEVELS[level].map.join('');
+  const board: Board = Array.from(map, (ch, i) => {
+    if (ch === '.') return null;
+    const color = (Math.floor(i / SIZE) + (level ?? 0)) % COLORS;
+    if (ch === 'R') return { color, rock: true };
+    return ITEM_CODES[ch] ? { color, item: ITEM_CODES[ch] } : { color };
+  });
+  const game: Game = {
+    level, board, tray: [], score: 0, combo: 0, idle: 0,
+    got: { water: 0, seed: 0, sun: 0 }, placed: 0, status: 'playing',
+  };
+  return { ...game, tray: deal(game) };
+}
+
+const goalMet = (game: Game) => {
+  if (game.level === null) return false;
+  const { goal } = LEVELS[game.level];
+  return (
+    game.score >= (goal.score ?? 0) &&
+    (['water', 'seed', 'sun'] as Item[]).every((kind) => game.got[kind] >= (goal[kind] ?? 0))
+  );
+};
+
+export interface Move {
+  game: Game;
+  lines: number;
+  points: number;
+  /** Cleared squares with the block each one held. */
+  cleared: [number, Block][];
+}
+
+/** Places a tray piece, or returns null when it does not fit there. */
+export function play(game: Game, slot: number, row: number, col: number): Move | null {
+  const piece = game.tray[slot];
+  if (game.status !== 'playing' || !piece || !fits(game.board, piece.shape, row, col)) return null;
+
+  const filled = put(game.board, piece, row, col);
+  const { lines, cells } = fullLines(filled);
+  const cleared = [...cells].map((i): [number, Block] => [i, filled[i]!]);
+  const got = { ...game.got };
+  cleared.forEach(([, b]) => {
+    if (b.item) got[b.item]++;
+  });
+
+  const idle = lines ? 0 : game.idle + 1;
+  const combo = lines ? Math.min(game.combo + 1, MAX_COMBO) : idle >= COMBO_PATIENCE ? 0 : game.combo;
+  const points = SHAPES[piece.shape].squares.length + 10 * lines * lines * combo;
+
+  const next: Game = {
+    ...game,
+    board: sweep(filled, cells),
+    tray: game.tray.map((p, i) => (i === slot ? null : p)),
+    score: game.score + points,
+    combo,
+    idle,
+    got,
+    placed: game.placed + 1,
+  };
+  if (goalMet(next)) next.status = 'won';
+  else {
+    if (next.tray.every((p) => !p)) next.tray = deal(next);
+    if (!next.tray.some((p) => p && fitsAnywhere(next.board, p.shape))) next.status = 'lost';
+  }
+  return { game: next, lines, points, cleared };
+}
+
+export function starsFor(game: Game): number {
+  if (game.level === null || game.status !== 'won') return 0;
+  const [three, two] = LEVELS[game.level].stars;
+  return game.placed <= three ? 3 : game.placed <= two ? 2 : 1;
+}
