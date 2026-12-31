@@ -17,6 +17,8 @@ export interface Block {
   rock?: true | 2;
   /** A levee: fills its square, but never clears. */
   levee?: true;
+  /** A storm cloud: when it clears, it also clears the squares around it. */
+  cloud?: true;
 }
 export type Board = (Block | null)[];
 
@@ -85,7 +87,7 @@ export function fitsAnywhere(board: Board, shape: number): boolean {
   return false;
 }
 
-/** The squares in every full row and column, and how many lines that is. */
+/** The squares that clear: every full row and column, and those around any storm cloud in them. Also the number of lines. */
 function fullLines(board: Board): { lines: number; cells: Set<number> } {
   const cells = new Set<number>();
   let lines = 0;
@@ -96,6 +98,17 @@ function fullLines(board: Board): { lines: number; cells: Set<number> } {
       if (line.every((i) => board[i])) {
         lines++;
         line.forEach((i) => cells.add(i));
+      }
+    }
+  }
+  // A set also visits what is added on the way, so one cloud can set off the next.
+  for (const i of cells) {
+    if (!board[i]?.cloud) continue;
+    const row = Math.floor(i / SIZE);
+    const col = i % SIZE;
+    for (let r = Math.max(0, row - 1); r <= Math.min(SIZE - 1, row + 1); r++) {
+      for (let c = Math.max(0, col - 1); c <= Math.min(SIZE - 1, col + 1); c++) {
+        if (board[r * SIZE + c]) cells.add(r * SIZE + c);
       }
     }
   }
@@ -189,6 +202,7 @@ export function newGame(level: number | null, seed = newSeed()): Game {
     if (ch === '.') return null;
     const color = (Math.floor(i / SIZE) + (level ?? 0)) % COLORS;
     if (ch === 'L') return { color, levee: true };
+    if (ch === 'C') return { color, cloud: true };
     if (ch === 'R') return { color, rock: true };
     if (ch === 'B') return { color, rock: 2 };
     if (ITEM_CODES[ch.toLowerCase()] && ch !== ch.toLowerCase()) return { color, item: ITEM_CODES[ch.toLowerCase()], rock: true };

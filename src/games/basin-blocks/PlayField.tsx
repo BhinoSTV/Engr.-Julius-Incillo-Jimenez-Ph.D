@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Ban, Droplet, Sprout, Sun, type LucideIcon } from 'lucide-react';
+import { Ban, CloudLightning, Droplet, Sprout, Sun, type LucideIcon } from 'lucide-react';
 import { SHAPES, SIZE, fits, fitsAnywhere, play, wouldClear, type Block, type Game, type Move, type Piece } from './engine';
 import type { Item } from './levels';
 import './layout.css';
@@ -22,9 +22,10 @@ const Square = ({ block, className = '' }: { block: Block; className?: string })
   return (
     <span
       className={`flex h-full w-full items-center justify-center rounded-[18%] ${BEVEL} ${
-        block.levee ? 'border-2 border-[#c9a45c] bg-[#0b1624]' : block.rock === 2 ? 'bg-stone-700' : block.rock ? 'bg-stone-500' : COLOR_CLASSES[block.color]
+        block.cloud ? 'bg-[#e6f0fb] text-[#1d4f91]' : block.levee ? 'border-2 border-[#c9a45c] bg-[#0b1624]' : block.rock === 2 ? 'bg-stone-700' : block.rock ? 'bg-stone-500' : COLOR_CLASSES[block.color]
       } ${className}`}
     >
+      {block.cloud && <CloudLightning className="h-3/4 w-3/4" strokeWidth={2.25} />}
       {block.levee && (
         <svg viewBox="0 0 20 20" className="h-full w-full" fill="none" stroke="#c9a45c" strokeWidth="1.5">
           <path d="M1 7h18M1 13h18M10 1v6M5 7v6M15 7v6M10 13v6" />
