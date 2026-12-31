@@ -9,12 +9,18 @@ import { DAILY_WORTH } from '@/games/word-ladder/worth';
 const ladderStars = (worth: number) =>
   `${3 * worth} stars for the fewest steps without hints, ${2 * worth} for up to two extra steps or hints, and ${worth} for any other solution.`;
 
+const wordStars = (three: string, two: string, one: string) =>
+  `${3 * DAILY_WORTH} stars for ${three}, ${2 * DAILY_WORTH} for ${two}, and ${DAILY_WORTH} for ${one}. Practice does not count.`;
+
 /** `game` is the name in the address, ?game=. */
 const BOARDS: { game: string; board: Board; label: string; about: string; path?: string }[] = [
   { game: 'global', board: 'global', label: 'Global', about: 'Stars from every game added together. Ties go to whoever got there first.' },
   { game: 'basin', board: 'levels', label: 'Basin Blocks', path: '/games/basin-blocks', about: 'Up to three stars for each level. Ties go to whoever used fewer pieces. Endless scores earn no stars and have their own ranking in the game.' },
   { game: 'word', board: 'word', label: 'Word Ladder', path: '/games/word-ladder', about: `Stars from the daily puzzles. ${ladderStars(DAILY_WORTH)} Practice puzzles and your own do not count.` },
   { game: 'class', board: 'class', label: 'Class Ladder', path: '/games/class-ladder', about: `Stars from class ladders. ${ladderStars(1)} Your best ladder of each day counts.` },
+  { game: 'match', board: 'match', label: 'Meaning Match', path: '/games/meaning-match', about: `Stars from the daily round. ${wordStars('up to 18 turns', 'up to 27', 'finishing')}` },
+  { game: 'trail', board: 'trail', label: 'Word Trail', path: '/games/word-trail', about: `Stars from the daily round. ${wordStars('a trail of 12 words', '9 or more', '6 or more')}` },
+  { game: 'missing', board: 'missing', label: 'Missing Word', path: '/games/missing-word', about: `Stars from the daily round. ${wordStars('no hints or wrong tries', 'one or two', 'finishing')}` },
 ];
 
 const GameRanking = () => {

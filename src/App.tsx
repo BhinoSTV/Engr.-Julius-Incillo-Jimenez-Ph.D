@@ -14,6 +14,9 @@ import NotFound from "./pages/NotFound";
 // Loaded on demand: it carries the game's word list.
 const WordLadder = lazy(() => import("./pages/WordLadder"));
 const ClassLadder = lazy(() => import("./pages/ClassLadder"));
+const MeaningMatch = lazy(() => import("./pages/MeaningMatch"));
+const WordTrail = lazy(() => import("./pages/WordTrail"));
+const MissingWord = lazy(() => import("./pages/MissingWord"));
 const BasinBlocks = lazy(() => import("./pages/BasinBlocks"));
 
 const queryClient = new QueryClient();
@@ -50,6 +53,30 @@ const App = () => (
             element={
               <Suspense fallback={null}>
                 <BasinBlocks />
+              </Suspense>
+            }
+          />
+          <Route
+            path="/games/meaning-match"
+            element={
+              <Suspense fallback={null}>
+                <MeaningMatch />
+              </Suspense>
+            }
+          />
+          <Route
+            path="/games/word-trail"
+            element={
+              <Suspense fallback={null}>
+                <WordTrail />
+              </Suspense>
+            }
+          />
+          <Route
+            path="/games/missing-word"
+            element={
+              <Suspense fallback={null}>
+                <MissingWord />
               </Suspense>
             }
           />
