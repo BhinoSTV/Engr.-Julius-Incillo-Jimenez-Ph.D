@@ -13,7 +13,8 @@ const MAX_COMBO = 5;
 export interface Block {
   color: number;
   item?: Item;
-  rock?: boolean;
+  /** Clears needed before it becomes an ordinary block: true means one, 2 is a boulder. */
+  rock?: true | 2;
 }
 export type Board = (Block | null)[];
 
@@ -110,8 +111,13 @@ function put(board: Board, piece: Piece, row: number, col: number): Board {
 }
 
 function sweep(board: Board, cells: Set<number>): Board {
-  // A rock cracks into an ordinary block the first time.
-  return board.map((b, i) => (cells.has(i) ? (b?.rock ? { color: b.color } : null) : b));
+  return board.map((b, i) => {
+    if (!cells.has(i)) return b;
+    if (!b?.rock) return null;
+    // A boulder cracks into a rock, and a rock into an ordinary block. A buried item stays until that clears.
+    const { rock, ...block } = b;
+    return rock === 2 ? { ...block, rock: true } : block;
+  });
 }
 
 /** Squares that would clear if the piece landed here. */
@@ -181,6 +187,8 @@ export function newGame(level: number | null, seed = newSeed()): Game {
     if (ch === '.') return null;
     const color = (Math.floor(i / SIZE) + (level ?? 0)) % COLORS;
     if (ch === 'R') return { color, rock: true };
+    if (ch === 'B') return { color, rock: 2 };
+    if (ITEM_CODES[ch.toLowerCase()] && ch !== ch.toLowerCase()) return { color, item: ITEM_CODES[ch.toLowerCase()], rock: true };
     return ITEM_CODES[ch] ? { color, item: ITEM_CODES[ch] } : { color };
   });
   const game: Game = {
@@ -218,7 +226,7 @@ export function play(game: Game, slot: number, row: number, col: number): Move |
   const cleared = [...cells].map((i): [number, Block] => [i, filled[i]!]);
   const got = { ...game.got };
   cleared.forEach(([, b]) => {
-    if (b.item) got[b.item]++;
+    if (b.item && !b.rock) got[b.item]++;
   });
 
   const idle = lines ? 0 : game.idle + 1;

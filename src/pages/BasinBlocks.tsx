@@ -4,7 +4,7 @@ import GamesLayout from '../components/GamesLayout';
 import { Button } from '@/components/ui/button';
 import PlayField, { ITEM_ICONS, ITEM_NAMES } from '@/games/basin-blocks/PlayField';
 import { newGame, starsFor, type Game, type Move } from '@/games/basin-blocks/engine';
-import { LEVELS, REGIONS, type Item } from '@/games/basin-blocks/levels';
+import { CHAPTERS, LEVELS, REGIONS, type Item } from '@/games/basin-blocks/levels';
 import Ranking from '@/games/basin-blocks/Ranking';
 import {
   clear, hasProgress, lastOwner, load, rememberOwner, store, withGuest, withMove, withPlayer, type Run, type Save,
@@ -30,6 +30,14 @@ const regionOf = (level: number) => {
   let first = 0;
   return REGIONS.find((r) => (first += r.levels.length) > level)!;
 };
+
+/** Each chapter with the number of levels before it. */
+const PAGES = CHAPTERS.map((chapter, i) => ({
+  ...chapter,
+  first: CHAPTERS.slice(0, i).reduce((n, c) => n + c.regions.reduce((m, r) => m + r.levels.length, 0), 0),
+  count: chapter.regions.reduce((n, r) => n + r.levels.length, 0),
+}));
+const pageOf = (level: number) => PAGES.findIndex((p) => level < p.first + p.count);
 
 const Stars = ({ count, size = 14 }: { count: number; size?: number }) => (
   <span className="flex justify-center gap-0.5" aria-hidden="true">
@@ -71,6 +79,8 @@ const BasinBlocks = () => {
     return { owner: last, save: load(last) };
   });
   const [view, setView] = useState<View>('map');
+  /** The chapter shown on the map; null follows the player's progress. */
+  const [picked, setPicked] = useState<number | null>(null);
   const [sent, setSent] = useState(0);
   const sending = useRef(false);
 
@@ -135,6 +145,7 @@ const BasinBlocks = () => {
       const adventure = newGame(level);
       update((s) => ({ ...s, adventure }));
     }
+    setPicked(pageOf(level));
     setView('adventure');
   };
 
@@ -159,7 +170,9 @@ const BasinBlocks = () => {
   const onMove = ({ game: next }: Move) => update((s) => withMove(s, next));
 
   const map = () => {
-    let level = 0;
+    const next = save.stars.findIndex((n) => !n);
+    const page = picked ?? pageOf(next < 0 ? LEVELS.length - 1 : next);
+    let level = PAGES[page].first;
     return (
       <div className="flex h-full flex-col gap-2">
         <div className="flex items-center justify-between gap-3">
@@ -170,14 +183,33 @@ const BasinBlocks = () => {
             Best: {save.bestEndless} | Stars: {total}/{LEVELS.length * 3}
           </span>
         </div>
+        <div role="group" aria-label="Chapter" className="grid grid-cols-3 gap-2">
+          {PAGES.map((p, i) => (
+            <button
+              key={p.name}
+              type="button"
+              aria-pressed={page === i}
+              onClick={() => setPicked(i)}
+              className={`rounded-md border px-1 py-1 text-sm font-semibold leading-tight focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary ${
+                page === i ? 'border-primary bg-primary text-primary-foreground' : 'bg-background hover:border-primary'
+              }`}
+            >
+              {p.name}
+              <span className="block text-xs font-normal">{p.first + 1} to {p.first + p.count}</span>
+            </button>
+          ))}
+        </div>
         <ol className="bb-map min-h-0 flex-1">
-          {REGIONS.map((region) => (
+          {PAGES[page].regions.map((region) => (
             <li key={region.name} className="flex min-h-0 flex-col">
               <h2 className="truncate text-sm font-bold">{region.name}</h2>
               <p className="bb-fact text-sm text-muted-foreground">{region.fact}</p>
               <div className="relative mt-1 min-h-0 flex-1">
                 <span className="bb-river absolute inset-x-6 top-1/2 h-2 -translate-y-1/2 rounded-full bg-[#7cc4ee]" aria-hidden="true" />
-                <ol className="relative grid h-full gap-2 sm:gap-3">
+                <ol
+                  className={`relative grid h-full gap-2 sm:gap-3 ${region.levels.length === 3 ? 'bb-three' : ''}`}
+                  style={{ '--levels': region.levels.length } as React.CSSProperties}
+                >
                   {region.levels.map(() => {
                     const i = level++;
                     const open = isOpen(i);
@@ -221,6 +253,7 @@ const BasinBlocks = () => {
   const result = (g: Game) => {
     const won = g.status === 'won';
     const last = g.level === LEVELS.length - 1;
+    const ending = won && PAGES.find((p) => p.first + p.count === g.level! + 1)?.ending;
     const stars = starsFor(g);
     const counts = won || g.level === null;
     const pending = save.runs.some((r) => r.seed === g.seed && r.level === g.level);
@@ -230,7 +263,7 @@ const BasinBlocks = () => {
           <div role="status">
             {won && <Stars count={stars} size={26} />}
             <p className="text-lg font-bold">
-              {won ? (last ? 'You reached the sea!' : `Level ${g.level! + 1} complete`) : 'No room left'}
+              {won ? (ending || `Level ${g.level! + 1} complete`) : 'No room left'}
             </p>
             <p className="text-sm">
               {won
@@ -330,7 +363,9 @@ const BasinBlocks = () => {
             help={
               <p className="text-sm text-muted-foreground">
                 Drag a piece onto the board, or tap a piece and then a square. Pieces do not rotate.
-                {game.board.some((b) => b?.rock) && ' Cracked grey rocks take two clears.'}
+                {game.board.some((b) => b?.rock === true && !b.item) && ' Cracked grey rocks take two clears.'}
+                {game.board.some((b) => b?.rock === true && b.item) && ' Items in grey rock need one clear to free them and one to collect them.'}
+                {game.board.some((b) => b?.rock === 2) && ' Dark boulders take three clears.'}
               </p>
             }
           />
