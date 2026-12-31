@@ -12,6 +12,7 @@ import NotFound from "./pages/NotFound";
 
 // Loaded on demand: it carries the game's word list.
 const WordLadder = lazy(() => import("./pages/WordLadder"));
+const BasinBlocks = lazy(() => import("./pages/BasinBlocks"));
 
 const queryClient = new QueryClient();
 
@@ -30,6 +31,14 @@ const App = () => (
             element={
               <Suspense fallback={null}>
                 <WordLadder />
+              </Suspense>
+            }
+          />
+          <Route
+            path="/games/basin-blocks"
+            element={
+              <Suspense fallback={null}>
+                <BasinBlocks />
               </Suspense>
             }
           />
