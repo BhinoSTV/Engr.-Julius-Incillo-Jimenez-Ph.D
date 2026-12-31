@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Lock, Star } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Lock, Star } from 'lucide-react';
 import GamesLayout from '../components/GamesLayout';
 import { Button } from '@/components/ui/button';
 import PlayField, { ITEM_ICONS, ITEM_NAMES } from '@/games/basin-blocks/PlayField';
@@ -229,21 +229,19 @@ const BasinBlocks = () => {
             </span>
           )}
         </div>
-        <div role="group" aria-label="Chapter" className="grid grid-cols-3 gap-2">
-          {PAGES.map((p, i) => (
-            <button
-              key={p.name}
-              type="button"
-              aria-pressed={page === i}
-              onClick={() => setPicked(i)}
-              className={`rounded-md border px-1 py-1 text-sm font-semibold leading-tight focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary ${
-                page === i ? 'border-primary bg-primary text-primary-foreground' : 'bg-background hover:border-primary'
-              }`}
-            >
-              {p.name}
-              <span className="block text-xs font-normal">{p.first + 1} to {p.first + p.count}</span>
-            </button>
-          ))}
+        <div role="group" aria-label="Chapter" className="flex items-center justify-between gap-2 rounded-md border bg-background">
+          <Button type="button" size="icon" variant="ghost" aria-label="Previous chapter" disabled={page === 0} onClick={() => setPicked(page - 1)}>
+            <ChevronLeft aria-hidden="true" />
+          </Button>
+          <p className="text-center text-sm font-semibold leading-tight" aria-live="polite">
+            {PAGES[page].name}
+            <span className="block text-xs font-normal">
+              Levels {PAGES[page].first + 1} to {PAGES[page].first + PAGES[page].count} | Chapter {page + 1} of {PAGES.length}
+            </span>
+          </p>
+          <Button type="button" size="icon" variant="ghost" aria-label="Next chapter" disabled={page === PAGES.length - 1} onClick={() => setPicked(page + 1)}>
+            <ChevronRight aria-hidden="true" />
+          </Button>
         </div>
         <ol className="bb-map min-h-0 flex-1">
           {PAGES[page].regions.map((region) => (
