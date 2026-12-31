@@ -17,6 +17,7 @@ type View = 'map' | 'ranking' | 'account' | 'adventure' | 'endless';
 const TABS: [View, string][] = [['map', 'Levels'], ['ranking', 'Ranking'], ['account', 'Account']];
 /** Placements per request; the server accepts no more. */
 const BATCH = 30;
+const RETRY_MS = 30_000;
 
 /** Sends a finished game for the server to replay. */
 async function send(run: Run) {
@@ -85,6 +86,8 @@ const BasinBlocks = () => {
   const [picked, setPicked] = useState<number | null>(null);
   const [sent, setSent] = useState(0);
   const sending = useRef(false);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   const update = useCallback(
     (change: (save: Save) => Save) => setData((d) => ({ ...d, save: change(d.save) })),
@@ -131,15 +134,34 @@ const BasinBlocks = () => {
       update((s) => ({ ...s, runs: s.runs.filter((r) => r.seed !== waiting.seed || r.moves.length !== waiting.moves.length) }));
     };
     send(waiting)
-      .then(drop)
+      .then(async () => {
+        setFailed(false);
+        // The server's record first, so the game never looks missing from the ranking in between.
+        await refresh();
+        drop();
+      })
       .catch((e: ApiError) => {
         // A game the server rejects will never count. Anything else is kept for the next visit.
         if (e.status === 400 || e.status === 422) drop();
+        else setFailed(true);
         sending.current = false;
         if (e.status === 401) refresh();
       })
       .finally(() => setSent((n) => n + 1));
-  }, [waiting, player, owner, update, refresh]);
+  }, [waiting, player, owner, update, refresh, attempt]);
+
+  useEffect(() => {
+    if (!failed) return;
+    const timer = window.setInterval(() => setAttempt((n) => n + 1), RETRY_MS);
+    return () => window.clearInterval(timer);
+  }, [failed]);
+
+  // Bests on this device that the ranking does not have and that are not on their way there: games from
+  // before the ranking opened kept no record of their moves, so the server cannot check them.
+  const signedIn = state === 'player' && !!player && player.name === owner;
+  const queued = (level: number | null) => save.runs.some((r) => r.level === level);
+  const unranked = signedIn ? LEVELS.map((_, i) => i).filter((i) => save.stars[i] > (player.stars[i] ?? 0) && !queued(i)) : [];
+  const unrankedEndless = signedIn && save.bestEndless > player.bestEndless && !queued(null);
 
   const game = view === 'adventure' || view === 'endless' ? save[view] : null;
   const total = save.stars.reduce((a, b) => a + b, 0);
@@ -147,7 +169,8 @@ const BasinBlocks = () => {
 
   const openLevel = (level: number) => {
     // Return to a level in progress; otherwise start it fresh.
-    if (save.adventure?.level !== level || save.adventure.status !== 'playing') {
+    // One that cannot be ranked is started fresh for a signed-in player.
+    if (save.adventure?.level !== level || save.adventure.status !== 'playing' || (player && !save.adventure.moves)) {
       const adventure = newGame(level);
       update((s) => ({ ...s, adventure }));
     }
@@ -256,6 +279,46 @@ const BasinBlocks = () => {
     );
   };
 
+  const notice = () => (
+    <>
+      {signedIn && failed && save.runs.length > 0 && (
+        <div role="status" className="mb-2 rounded-md border bg-secondary p-3 text-sm">
+          <p>
+            {save.runs.length === 1 ? '1 finished game has' : `${save.runs.length} finished games have`} not reached the
+            ranking yet. They are safe on this device and will be sent again.
+          </p>
+          <Button type="button" size="sm" className="mt-2" onClick={() => setAttempt((n) => n + 1)}>Send now</Button>
+        </div>
+      )}
+      {(unranked.length > 0 || unrankedEndless) && (
+        <div className="mb-2 rounded-md border bg-secondary p-3 text-sm">
+          <p className="font-semibold">Some scores on this device are not in the ranking</p>
+          <p>
+            {unranked.length > 0 && `${unranked.length === 1 ? 'Level' : 'Levels'} ${unranked.map((i) => i + 1).join(', ')}`}
+            {unranked.length > 0 && unrankedEndless && ' and '}
+            {unrankedEndless && `${unranked.length ? 'your' : 'Your'} endless best of ${save.bestEndless}`}
+            {'. The ranking has no record of these games that it can check, usually because they were played before it opened. You keep them here. Play again to be ranked.'}
+          </p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {unranked.length > 0 && (
+              <Button type="button" size="sm" onClick={() => openLevel(unranked[0])}>Replay level {unranked[0] + 1}</Button>
+            )}
+            {unrankedEndless && (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => (save.endless?.status === 'playing' && save.endless.moves ? openEndless() : (startEndless(), setView('endless')))}
+              >
+                {save.endless?.status === 'playing' && save.endless.moves ? 'Continue endless' : 'New endless game'}
+              </Button>
+            )}
+          </div>
+        </div>
+      )}
+    </>
+  );
+
   const result = (g: Game) => {
     const won = g.status === 'won';
     const last = g.level === LEVELS.length - 1;
@@ -314,6 +377,7 @@ const BasinBlocks = () => {
         <Goals game={g} />
         <p className="text-sm text-muted-foreground">
           {g.level === null ? `Score: ${g.score} | Best: ${save.bestEndless}` : `Pieces: ${g.placed}`}
+          {player && !g.moves && ' | Not ranked'}
         </p>
       </div>
     </>
@@ -340,9 +404,10 @@ const BasinBlocks = () => {
           </nav>
           <div className="min-h-0 flex-1">
             {view === 'map' && map()}
-            {view === 'ranking' && <Ranking version={sent} signedIn={!!player} onRegister={() => setView('account')} />}
+            {view === 'ranking' && <Ranking version={sent} signedIn={!!player} onRegister={() => setView('account')} notice={notice()} />}
             {view === 'account' && (
               <div data-scroll className="h-full overflow-y-auto overscroll-contain px-1">
+                {notice()}
                 <AccountPanel
                   state={state}
                   player={player}

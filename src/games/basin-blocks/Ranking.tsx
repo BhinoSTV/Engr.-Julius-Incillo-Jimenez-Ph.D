@@ -16,7 +16,12 @@ const BOARDS: [Board, string, string][] = [
 ];
 
 /** `version` changes when a new score has been sent, so the table reloads. */
-const Ranking = ({ version, signedIn, onRegister }: { version: number; signedIn: boolean; onRegister: () => void }) => {
+const Ranking = ({ version, signedIn, onRegister, notice }: {
+  version: number;
+  signedIn: boolean;
+  onRegister: () => void;
+  notice: React.ReactNode;
+}) => {
   const [board, setBoard] = useState<Board>('week');
   const [table, setTable] = useState<Table | null>(null);
   const [error, setError] = useState('');
@@ -44,6 +49,7 @@ const Ranking = ({ version, signedIn, onRegister }: { version: number; signedIn:
       </div>
       <p className="text-sm text-muted-foreground">{BOARDS.find(([key]) => key === board)![2]}</p>
       <div data-scroll className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+        {notice}
         {error && <p role="alert">{error}</p>}
         {!error && !table && <p className="text-muted-foreground">Loading</p>}
         {table && table.rows.length === 0 && <p>No scores yet. The first place is open.</p>}
