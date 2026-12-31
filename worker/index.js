@@ -1,4 +1,4 @@
-import { DurableObject } from 'cloudflare:workers';
+import { DurableObject, WorkerEntrypoint } from 'cloudflare:workers';
 
 export { GameServer } from './games.js';
 
@@ -45,6 +45,13 @@ async function visitors(request, env, url) {
   headers['Set-Cookie'] =
     `${COOKIE}=1; Domain=${DOMAIN}; Path=/; Max-Age=${COOKIE_MAX_AGE}; Secure; HttpOnly; SameSite=Lax`;
   return Response.json({ visitors: total }, { headers });
+}
+
+/** Called by the LMS's Worker over its service binding. It has no web address, so nobody else can ask. */
+export class ClassRanking extends WorkerEntrypoint {
+  async ranking(board, ids) {
+    return this.env.GAMES.get(this.env.GAMES.idFromName('games')).classRanking(board, ids);
+  }
 }
 
 export default {

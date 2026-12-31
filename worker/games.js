@@ -283,14 +283,33 @@ export class GameServer extends DurableObject {
   }
 
   /** The top players, plus the signed-in player's own row when lower down. Ties go to whoever got there first. */
-  ranking(board, player) {
+  board(name) {
     const boards = {
       week: ['SELECT player, score, 0 AS pieces, at FROM endless WHERE week = ?', week()],
       all: ['SELECT player, MAX(score) AS score, 0 AS pieces, at FROM endless GROUP BY player'],
       levels: ['SELECT player, SUM(stars) AS score, SUM(pieces) AS pieces, MAX(at) AS at FROM levels GROUP BY player'],
     };
-    if (!Object.hasOwn(boards, board ?? '')) throw new Refusal(404, 'Not found.');
-    const [query, ...values] = boards[board];
+    if (!Object.hasOwn(boards, name ?? '')) throw new Refusal(404, 'Not found.');
+    return boards[name];
+  }
+
+  /**
+   * One class's ranking, for the LMS only (see ClassRanking in index.js). It is asked with the LMS's
+   * random IDs of the class, and answers with nicknames, without saying which ID is whose.
+   */
+  classRanking(board, ids) {
+    const [query, ...values] = this.board(board);
+    const list = JSON.stringify(ids);
+    const mine = 'JOIN players p ON p.id = t.player WHERE p.adal IN (SELECT value FROM json_each(?))';
+    const rows = this.sql.exec(
+      `WITH t AS (${query}) SELECT ROW_NUMBER() OVER (ORDER BY t.score DESC, t.pieces, t.at) AS place, p.name, t.score, t.pieces
+       FROM t ${mine} ORDER BY place`, ...values, list).toArray();
+    const { joined } = this.one('SELECT COUNT(*) AS joined FROM players WHERE adal IN (SELECT value FROM json_each(?))', list);
+    return { joined, rows };
+  }
+
+  ranking(board, player) {
+    const [query, ...values] = this.board(board);
     const rows = this.sql.exec(
       `WITH t AS (${query}), r AS (SELECT *, ROW_NUMBER() OVER (ORDER BY score DESC, pieces, at) AS place, COUNT(*) OVER () AS total FROM t)
        SELECT r.place, r.score, r.pieces, r.total, p.name, r.player = ? AS me FROM r JOIN players p ON p.id = r.player
