@@ -42,6 +42,31 @@ export async function api<T>(action: string, body?: unknown): Promise<T> {
 /** The page of the LMS that signs someone in and sends them back here with #adal. */
 export const ADAL_DOOR = '/ADAL/games';
 
+const RETURN_KEY = 'games-return';
+
+/** ADAL sends everyone back to Basin Blocks. This remembers that they left from another game's page. */
+export function goToAdal() {
+  try {
+    const { pathname, search } = window.location;
+    if (pathname.endsWith('/basin-blocks')) sessionStorage.removeItem(RETURN_KEY);
+    else sessionStorage.setItem(RETURN_KEY, JSON.stringify({ to: pathname + search, at: Date.now() }));
+  } catch {
+    // Without storage they only have to find their own way back.
+  }
+  window.location.href = ADAL_DOOR;
+}
+
+/** The page someone left for ADAL in the last 15 minutes, once. */
+export function takeReturn(): string | null {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(RETURN_KEY) ?? 'null');
+    sessionStorage.removeItem(RETURN_KEY);
+    return saved && Date.now() - saved.at < 15 * 60 * 1000 && /^\/(?!\/)/.test(saved.to) ? saved.to : null;
+  } catch {
+    return null;
+  }
+}
+
 /** A one-time pass from the LMS, for whoever is signed in to it in this browser; null when nobody is. */
 export async function adalPass(): Promise<string | null> {
   const response = await fetch('/ADAL/api/games/pass', {

@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import GamesLayout from '../components/GamesLayout';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -17,6 +18,7 @@ import {
   type Mode,
   type WordLength,
 } from '@/games/word-ladder/engine';
+import Tiles from '@/games/word-ladder/Tiles';
 import { addResult, loadGames, loadResults, saveGames, streak, type Games } from '@/games/word-ladder/storage';
 
 type Tab = Mode | 'stats';
@@ -63,41 +65,6 @@ function Pills<T extends string | number>({ label, items, value, onChange }: {
           {name}
         </Button>
       ))}
-    </div>
-  );
-}
-
-function Tiles({ word, previous, label, kind = 'step' }: {
-  word: string;
-  previous?: string;
-  label: string;
-  kind?: 'step' | 'target' | 'win';
-}) {
-  return (
-    <div className="flex items-center gap-3">
-      <span className="w-10 shrink-0 text-right text-sm text-muted-foreground">{label}</span>
-      <span className="sr-only">{upper(word)}</span>
-      <div className="flex gap-1.5" aria-hidden="true">
-        {Array.from(word, (letter, i) => {
-          const changed = previous !== undefined && previous[i] !== letter;
-          const look =
-            kind === 'win'
-              ? 'border-green-700 bg-green-700 text-white'
-              : changed
-                ? 'border-primary bg-primary text-primary-foreground'
-                : kind === 'target'
-                  ? 'border-dashed border-foreground/50 bg-transparent'
-                  : 'bg-background';
-          return (
-            <span
-              key={i}
-              className={`flex h-10 w-10 items-center justify-center rounded-md border text-xl font-bold ${look}`}
-            >
-              {upper(letter)}
-            </span>
-          );
-        })}
-      </div>
     </div>
   );
 }
@@ -367,6 +334,9 @@ const WordLadder = () => {
     <GamesLayout title="Word Ladder" backTo="/games" backLabel="Games">
       <div className="mx-auto max-w-2xl rounded-lg border bg-card p-5 text-card-foreground shadow-lg sm:p-8">
         <p className="mb-4">Change one letter at a time to turn one word into another.</p>
+        <p className="mb-4 rounded-md border bg-secondary p-3 text-sm">
+          Playing with a class? <Link className="font-semibold underline" to="/games/class-ladder">Open Class Ladder</Link>
+        </p>
         <Pills label="Game mode" items={TABS} value={tab} onChange={openTab} />
         <p className="mt-3 text-sm text-muted-foreground">
           Daily streak: {plural(days.current, 'day')} | Best: {days.best}

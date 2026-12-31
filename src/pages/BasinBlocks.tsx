@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { ChevronLeft, ChevronRight, Lock, Star } from 'lucide-react';
 import GamesLayout from '../components/GamesLayout';
 import { Button } from '@/components/ui/button';
@@ -10,7 +11,7 @@ import {
   clear, hasProgress, lastOwner, load, rememberOwner, store, withGuest, withMove, withPlayer, type Run, type Save,
 } from '@/games/basin-blocks/storage';
 import AccountPanel from '@/games/AccountPanel';
-import { ApiError, api, useAccount, type Player, type Rank } from '@/games/account';
+import { ApiError, api, takeReturn, useAccount, type Player, type Rank } from '@/games/account';
 
 type View = 'map' | 'ranking' | 'account' | 'adventure' | 'endless';
 
@@ -97,9 +98,13 @@ const BasinBlocks = () => {
     [],
   );
 
+  const navigate = useNavigate();
   useEffect(() => {
-    if (fromAdal) window.history.replaceState(window.history.state, '', window.location.pathname);
-  }, [fromAdal]);
+    if (!fromAdal) return;
+    const back = takeReturn();
+    if (back) navigate(`${back}#adal`, { replace: true });
+    else window.history.replaceState(window.history.state, '', window.location.pathname);
+  }, [fromAdal, navigate]);
 
   useEffect(() => store(owner, save), [owner, save]);
 

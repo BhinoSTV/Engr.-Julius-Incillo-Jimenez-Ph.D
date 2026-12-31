@@ -25,6 +25,22 @@ const LadderPreview = () => (
   </div>
 );
 
+const ClassPreview = () => (
+  <div className="grid w-fit grid-cols-2 gap-1.5">
+    {['BASH', 'LIME', 'KING', 'YARN', 'DOVE', 'HILL'].map((word, i) => (
+      <span
+        key={word}
+        className={`flex h-8 w-24 items-center gap-2 rounded border px-2 text-sm font-bold ${
+          i === 3 ? 'border-primary bg-primary text-primary-foreground' : 'bg-background'
+        }`}
+      >
+        <span className="font-normal opacity-70">{i + 1}</span>
+        {word}
+      </span>
+    ))}
+  </div>
+);
+
 const BLOCKS = ['...tt...', 'g..tt..o', 'ggooobbb'];
 const BLOCK_COLORS: Record<string, string> = { t: 'bg-[#14b8a6]', g: 'bg-[#65a30d]', o: 'bg-[#f0a92e]', b: 'bg-[#38a8ea]' };
 const BlocksPreview = () => (
@@ -42,6 +58,12 @@ const GAMES = [
     name: 'Word Ladder',
     description: 'Change one letter at a time to turn one word into another. A new puzzle every day.',
     Preview: LadderPreview,
+  },
+  {
+    path: '/games/class-ladder',
+    name: 'Class Ladder',
+    description: 'A word ladder for a whole class. Each student draws a word and a number, and every ladder takes the same 5 steps.',
+    Preview: ClassPreview,
   },
   {
     path: '/games/basin-blocks',
