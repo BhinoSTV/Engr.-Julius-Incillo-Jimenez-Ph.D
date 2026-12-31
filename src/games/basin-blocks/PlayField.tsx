@@ -22,9 +22,14 @@ const Square = ({ block, className = '' }: { block: Block; className?: string })
   return (
     <span
       className={`flex h-full w-full items-center justify-center rounded-[18%] ${BEVEL} ${
-        block.rock === 2 ? 'bg-stone-700' : block.rock ? 'bg-stone-500' : COLOR_CLASSES[block.color]
+        block.levee ? 'border-2 border-[#c9a45c] bg-[#0b1624]' : block.rock === 2 ? 'bg-stone-700' : block.rock ? 'bg-stone-500' : COLOR_CLASSES[block.color]
       } ${className}`}
     >
+      {block.levee && (
+        <svg viewBox="0 0 20 20" className="h-full w-full" fill="none" stroke="#c9a45c" strokeWidth="1.5">
+          <path d="M1 7h18M1 13h18M10 1v6M5 7v6M15 7v6M10 13v6" />
+        </svg>
+      )}
       {block.rock && !Icon && (
         <svg viewBox="0 0 20 20" className="h-4/5 w-4/5" fill="none" stroke={block.rock === 2 ? 'rgba(255,255,255,0.55)' : 'rgba(0,0,0,0.45)'} strokeWidth="1.5">
           <path d={block.rock === 2 ? 'M3 15l4-9 6-2 4 6-2 6z M7 6l3 5 5 5M10 11l7-1' : 'M4 3l4 5-2 4 5 5M8 8l6-2 3 3'} />
@@ -279,7 +284,7 @@ const PlayField = ({ game, onMove, info, help, overlay }: Props) => {
                 )}
                 {shown && !aimFits && <span className="absolute inset-0 rounded-[18%] border-2 border-red-400" />}
                 {clearing.has(i) && <span className="absolute inset-0 rounded-[18%] bg-white/30 ring-2 ring-white" />}
-                {popped && (
+                {popped && !popped.levee && (
                   <span
                     key={burst!.id}
                     className="pointer-events-none absolute inset-0 animate-out fade-out zoom-out-50 fill-mode-forwards duration-500 motion-reduce:hidden"
