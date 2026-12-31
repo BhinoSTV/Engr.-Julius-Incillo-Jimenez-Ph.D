@@ -15,6 +15,8 @@ export interface Block {
   item?: Item;
   /** Clears needed before it becomes an ordinary block: true means one, 2 is a boulder. */
   rock?: true | 2;
+  /** A levee: fills its square, but never clears. */
+  levee?: true;
 }
 export type Board = (Block | null)[];
 
@@ -112,7 +114,7 @@ function put(board: Board, piece: Piece, row: number, col: number): Board {
 
 function sweep(board: Board, cells: Set<number>): Board {
   return board.map((b, i) => {
-    if (!cells.has(i)) return b;
+    if (!cells.has(i) || b?.levee) return b;
     if (!b?.rock) return null;
     // A boulder cracks into a rock, and a rock into an ordinary block. A buried item stays until that clears.
     const { rock, ...block } = b;
@@ -186,6 +188,7 @@ export function newGame(level: number | null, seed = newSeed()): Game {
   const board: Board = Array.from(map, (ch, i) => {
     if (ch === '.') return null;
     const color = (Math.floor(i / SIZE) + (level ?? 0)) % COLORS;
+    if (ch === 'L') return { color, levee: true };
     if (ch === 'R') return { color, rock: true };
     if (ch === 'B') return { color, rock: 2 };
     if (ITEM_CODES[ch.toLowerCase()] && ch !== ch.toLowerCase()) return { color, item: ITEM_CODES[ch.toLowerCase()], rock: true };

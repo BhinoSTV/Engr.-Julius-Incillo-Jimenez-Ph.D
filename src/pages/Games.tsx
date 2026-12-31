@@ -68,7 +68,7 @@ const GAMES = [
   {
     path: '/games/basin-blocks',
     name: 'Basin Blocks',
-    description: 'Fit blocks and clear lines to follow water from the mountains to the sea and back. 100 levels, endless play and a ranking.',
+    description: 'Fit blocks and clear lines to follow water from the mountains to the sea and back. 200 levels, endless play and a ranking.',
     Preview: BlocksPreview,
   },
 ];

@@ -7,6 +7,7 @@ export interface Level {
   stars: [number, number];
   /**
    * 8 rows: . empty, # block, w water, s seed, u sun, R rock (takes two clears), B boulder (takes three),
+   * L levee (never clears, but counts as filled),
    * W S U the same items buried in a rock, which must be cracked before the item can be collected
    */
   map: string[];
@@ -29,7 +30,7 @@ const rows = (map: string) => map.trim().split(/\s+/);
 
 /**
  * The water cycle, down the river, up into the clouds and back to the mountains, then how people measure and
- * use water and how the climate is changing it. Levels are numbered straight
+ * use water, how the climate is changing it, and how basins are protected. Levels are numbered straight
  * through. Players' stars and rankings are stored by level number, so add new levels only at the end.
  */
 export const CHAPTERS: Chapter[] = [
@@ -345,6 +346,322 @@ export const CHAPTERS: Chapter[] = [
           { goal: { seed: 28 }, stars: [46, 61], map: rows('S.S..S.S ........ .B....B. ........ ........ .B....B. ........ S.S..S.S') },
           { goal: { score: 3500 }, stars: [135, 154], map: rows('B..RR..B ........ ........ B......B ........ ........ ........ B..RR..B') },
           { goal: { water: 24, seed: 24, sun: 24 }, stars: [103, 116], map: rows('B.W..S.B ........ U......U ........ ........ U......U ........ B.S..W.B') },
+        ],
+      },
+    ],
+  },
+  {
+    name: 'River defences',
+    ending: 'The river towns are safe!',
+    regions: [
+      {
+        name: 'Levee line',
+        fact: 'Levees keep high water off the land beside a river, but can raise water levels elsewhere.',
+        levels: [
+          { goal: { sun: 22 }, stars: [29, 40], map: rows('........ Lu.RR.uL ........ ..u..u.. ..u..u.. ........ Lu.RR.uL ........') },
+          { goal: { seed: 10, water: 12 }, stars: [28, 38], map: rows('B......B ....sw.. .w...... .s.LL... ...LL.s. ......w. ..ws.... B......B') },
+          { goal: { water: 10, sun: 10, seed: 8 }, stars: [32, 43], map: rows('.RL..LR. .wU..Uw. .s....s. ........ ........ .s....s. .wU..Uw. .RL..LR.') },
+          { goal: { sun: 12, seed: 10 }, stars: [30, 41], map: rows('BL....LB .u....u. s......s ........ ........ s......s .u....u. BL....LB') },
+        ],
+      },
+      {
+        name: 'Detention basin',
+        fact: 'A detention basin holds storm runoff for a while and releases it slowly.',
+        levels: [
+          { goal: { water: 22 }, stars: [28, 39], map: rows('..w..w.. ........ .R....R. .Rw..wR. .Rw..wR. .R....R. ........ ..w..w..') },
+          { goal: { sun: 12, seed: 16 }, stars: [37, 49], map: rows('.L....L. RS....SR .u....u. ........ ........ .u....u. RS....SR .L....L.') },
+          { goal: { score: 2120 }, stars: [79, 88], map: rows('..L..L.. ..L..L.. ........ ........ ........ ...BB... ...BB... ........') },
+          { goal: { score: 2260 }, stars: [81, 91], map: rows('........ ........ ........ LB....BL LB....BL ........ ........ ........') },
+        ],
+      },
+      {
+        name: 'Rain garden',
+        fact: 'Rain gardens let runoff from roofs and streets soak into the ground.',
+        levels: [
+          { goal: { water: 24 }, stars: [32, 44], map: rows('...w.R.. .L....L. R....... ...ww..w w..ww... .......R .L....L. ..R.w...') },
+          { goal: { sun: 14, seed: 12 }, stars: [41, 55], map: rows('........ ..U..U.. ..SBBS.. ........ ........ ..SBBS.. ..U..U.. ........') },
+          { goal: { seed: 12, sun: 14, water: 12 }, stars: [47, 59], map: rows('Rw.s..LR L......w ........ ...UU..s s..UU... ........ w......L RL..s.wR') },
+          { goal: { seed: 18, water: 14 }, stars: [44, 52], map: rows('...L.Bw. w....... B...s... ..s....L L....s.. ...s...B .......w .wB.L...') },
+        ],
+      },
+      {
+        name: 'Early warning',
+        fact: 'Flood warnings give people time to move to higher ground.',
+        levels: [
+          { goal: { seed: 24 }, stars: [34, 46], map: rows('B..LL..B ........ ........ ..SSSS.. ..SSSS.. ........ ........ B..LL..B') },
+          { goal: { water: 14, sun: 18 }, stars: [46, 56], map: rows('........ WR....RW L......L ...uu... ...uu... L......L WR....RW ........') },
+          { goal: { score: 2480 }, stars: [96, 109], map: rows('.R.BB.R. ........ ........ ........ ........ ........ ........ .R.BB.R.') },
+          { goal: { score: 2720 }, stars: [106, 119], map: rows('RL....LR ........ ........ ........ ........ ........ ........ RL....LR') },
+        ],
+      },
+      {
+        name: 'Spillway',
+        fact: 'A spillway lets extra water pass a dam safely during a flood.',
+        levels: [
+          { goal: { sun: 24 }, stars: [30, 38], map: rows('B....L.B ........ L..uu... ..uLLu.. ..uLLu.. ...uu..L ........ B.L....B') },
+          { goal: { seed: 18, sun: 16 }, stars: [47, 57], map: rows('........ .s.RR.s. .u....u. .L....L. ..u..u.. ..LRRL.. ........ s......s') },
+          { goal: { seed: 14, sun: 14, water: 14 }, stars: [56, 68], map: rows('s...w..s .LR...L. ......R. w..UU... ...UU..w .R...... .L...RL. s..w...s') },
+          { goal: { water: 18, sun: 18, seed: 18 }, stars: [71, 88], map: rows('..RssR.. u......u L......L .w....w. .w....w. L......L u......u ..RssR..') },
+        ],
+      },
+    ],
+  },
+  {
+    name: 'Soil and crops',
+    ending: 'The harvest is in!',
+    regions: [
+      {
+        name: 'Root zone',
+        fact: 'Most crops take up much of their water from the upper part of the soil.',
+        levels: [
+          { goal: { score: 1600 }, stars: [64, 70], map: rows('.L...... .......L ........ ...BB... ...BB... ........ L....... ......L.') },
+          { goal: { water: 20 }, stars: [25, 37], map: rows('.L....R. R..ww..L ........ .w....w. .w....w. ........ L..ww..R .R....L.') },
+          { goal: { sun: 14, seed: 14 }, stars: [37, 49], map: rows('...LL... ...BB... s......s U......U U......U s......s ...BB... ...LL...') },
+        ],
+      },
+      {
+        name: 'Drip irrigation',
+        fact: 'Drip irrigation delivers water slowly, close to the roots of each plant.',
+        levels: [
+          { goal: { water: 12, sun: 12, seed: 10 }, stars: [42, 54], map: rows('..sLLs.. ..w..w.. ........ .UR..RU. .UR..RU. ........ ..w..w.. ..sLLs..') },
+          { goal: { sun: 12, water: 14 }, stars: [37, 49], map: rows('...WW... .u....u. ........ ..B..B.. ..B..B.. ........ .u....u. ...WW...') },
+          { goal: { water: 22 }, stars: [30, 40], map: rows('........ .ww..ww. R......R ...LL... ...LL... R......R .ww..ww. ........') },
+        ],
+      },
+      {
+        name: 'Soil moisture',
+        fact: 'NASA’s SMAP satellite, launched in 2015, senses water in the top 5 cm of soil.',
+        levels: [
+          { goal: { water: 16, seed: 14 }, stars: [43, 52], map: rows('...ww... s......s ...ww... ..L..L.. ........ .s.RR.s. RL....LR ........') },
+          { goal: { score: 2400 }, stars: [84, 94], map: rows('........ ........ ...RR... ...LL... ...LL... ...RR... ........ ........') },
+          { goal: { score: 2440 }, stars: [83, 94], map: rows('..B..B.. ..R..R.. ........ ...LL... ...LL... ........ ..R..R.. ..B..B..') },
+        ],
+      },
+      {
+        name: 'Thirsty air',
+        fact: 'Evapotranspiration is water evaporating from the soil plus water given off by plants.',
+        levels: [
+          { goal: { water: 28 }, stars: [38, 51], map: rows('.B....B. R......R ..W..W.. ..RWWR.. ..RWWR.. ..W..W.. R......R .B....B.') },
+          { goal: { water: 16, sun: 14 }, stars: [40, 52], map: rows('...RR... .L....L. .Lu..uL. .w....w. .w....w. .Lu..uL. .L....L. ...RR...') },
+          { goal: { water: 12, seed: 14, sun: 12 }, stars: [49, 61], map: rows('.L.UU.L. S......S ..S..S.. ........ ........ .LW..WL. WUR..RUW R......R') },
+        ],
+      },
+      {
+        name: 'Rice paddy',
+        fact: 'Letting rice fields dry between waterings can save irrigation water.',
+        levels: [
+          { goal: { sun: 18, water: 18 }, stars: [49, 61], map: rows('L.UBBU.L .L.ww.L. ........ ........ ........ ........ .L.ww.L. L.UBBU.L') },
+          { goal: { water: 28 }, stars: [37, 49], map: rows('.wR..Rw. w......w ..B..B.. L......L L......L ..B..B.. w......w .wR..Rw.') },
+          { goal: { water: 18, seed: 18, sun: 18 }, stars: [71, 82], map: rows('.U....U. .S....S. ...WW... R..LL..R R..LL..R ...WW... .S....S. .U....U.') },
+        ],
+      },
+    ],
+  },
+  {
+    name: 'Living waters',
+    ending: 'The wetlands are full of life!',
+    regions: [
+      {
+        name: 'Marsh',
+        fact: 'Wetlands trap sediment and take up nutrients from the water passing through them.',
+        levels: [
+          { goal: { sun: 12, water: 10 }, stars: [31, 42], map: rows('...BB... .u....u. ...ww... ...LL... ...LL... ...ww... .u....u. ...BB...') },
+          { goal: { water: 8, seed: 10, sun: 8 }, stars: [40, 60], map: rows('LW...B.L .....s.W Bs...... ...uu... ...uu... ......sB W.s..... L.B...WL') },
+          { goal: { sun: 14, seed: 12 }, stars: [34, 46], map: rows('..s..s.. ...LL... ........ ..RuuR.. ..RuuR.. ........ ...LL... ..s..s..') },
+        ],
+      },
+      {
+        name: 'Peatland',
+        fact: 'Peatlands cover about 3% of the land but hold more carbon than all the world’s forests.',
+        levels: [
+          { goal: { seed: 20 }, stars: [25, 39], map: rows('s..BB..s sL....Ls ........ ........ ........ ........ sL....Ls s..BB..s') },
+          { goal: { water: 16, seed: 14 }, stars: [46, 58], map: rows('...R.W.. ...S.... W....... ......SR RS...... .......W ....S... ..W.R...') },
+          { goal: { score: 1960 }, stars: [70, 80], map: rows('........ ........ ...R.... ...LLR.. ..RLL... ....R... ........ ........') },
+        ],
+      },
+      {
+        name: 'Oxbow lake',
+        fact: 'An oxbow lake forms when a river cuts off one of its own bends.',
+        levels: [
+          { goal: { score: 2360 }, stars: [86, 98], map: rows('...LL... ........ ........ ........ ........ ........ L.BBBB.L ........') },
+          { goal: { water: 24 }, stars: [34, 46], map: rows('..L..L.. R......R WR....RW W......W W......W WR....RW R......R ..L..L..') },
+          { goal: { seed: 14, sun: 16 }, stars: [43, 52], map: rows('..LBBL.. ........ ........ U..SS..U U..SS..U ........ ........ ..LBBL..') },
+        ],
+      },
+      {
+        name: 'Great lake',
+        fact: 'Laguna de Bay is the largest lake in the Philippines.',
+        levels: [
+          { goal: { water: 14, seed: 14, sun: 12 }, stars: [49, 58], map: rows('..w.BB.. .....u.. Bus..s.w B....... .......B w.s..suB ..u..... ..BB.w..') },
+          { goal: { seed: 18, sun: 14 }, stars: [50, 67], map: rows('...LRUS. S..B.... U....... R.....BL LB.....R .......U ....B..S .SURL...') },
+          { goal: { water: 30 }, stars: [38, 50], map: rows('........ ........ L..ww..L Lww..wwL ........ LRw..wRL .R.LL.R. ........') },
+        ],
+      },
+      {
+        name: 'Fish run',
+        fact: 'Fish ladders can help fish swim past dams to reach their spawning grounds.',
+        levels: [
+          { goal: { water: 18, sun: 20 }, stars: [52, 62], map: rows('...WW... ........ .R....R. .RLUULR. .RLUULR. .R....R. ........ ...WW...') },
+          { goal: { score: 3060 }, stars: [112, 123], map: rows('........ LR....RL ........ ...RR... ...RR... ........ LR....RL ........') },
+          { goal: { sun: 18, seed: 16, water: 16 }, stars: [64, 73], map: rows('...LL... B......B .u.WW.u. .S....S. .S....S. .u.WW.u. B......B ...LL...') },
+        ],
+      },
+    ],
+  },
+  {
+    name: 'Data and models',
+    ending: 'Your model matches the river!',
+    regions: [
+      {
+        name: 'Rain gauge',
+        fact: 'One millimetre of rain on one square metre of ground is one litre of water.',
+        levels: [
+          { goal: { sun: 14, seed: 12 }, stars: [38, 49], map: rows('..SRRS.. ........ u......u .L....L. .L....L. u......u ........ ..SRRS..') },
+          { goal: { seed: 18 }, stars: [25, 37], map: rows('..LBBL.. ........ .s....s. .s....s. L......L ........ sB....Bs ..s..s..') },
+          { goal: { seed: 14, water: 10 }, stars: [31, 41], map: rows('L..WW..L ........ ........ .B.ss.B. .B.ss.B. ........ ........ L..WW..L') },
+          { goal: { score: 1680 }, stars: [64, 74], map: rows('......L. L....... ........ ...BB... ...BB... ........ .......L .L......') },
+        ],
+      },
+      {
+        name: 'Water balance',
+        fact: 'Rain on a basin leaves as river flow or evapotranspiration, or stays in storage.',
+        levels: [
+          { goal: { score: 1880 }, stars: [75, 88], map: rows('..R..... ........ ...R...R .....R.. ..R..... R...R... ........ .....R..') },
+          { goal: { seed: 22 }, stars: [28, 39], map: rows('.....s.. .....s.. ss.R.... ...LLR.. ..RLL... ....R.ss ..s..... ..s.....') },
+          { goal: { water: 14, sun: 12 }, stars: [35, 43], map: rows('L......L .B.LL.B. ...UU... wUw..wUw ........ ........ ...BB... ........') },
+          { goal: { water: 10, seed: 12, sun: 10 }, stars: [36, 46], map: rows('...LL... R......R ...RR... Ws.UU.sW Ws.UU.sW ...RR... R......R ...LL...') },
+        ],
+      },
+      {
+        name: 'Runoff model',
+        fact: 'Rain falling on soil that is already wet usually produces more runoff.',
+        levels: [
+          { goal: { seed: 14, water: 12 }, stars: [37, 47], map: rows('R..WW..R ........ ...SS... ...LL... ...LL... ...SS... ........ R..WW..R') },
+          { goal: { sun: 26 }, stars: [47, 67], map: rows('.U....U. U......U ...BB... ........ ........ ...BB... U......U .U....U.') },
+          { goal: { water: 18, sun: 16 }, stars: [49, 61], map: rows('R...U.LR L....... ...w.... U....w.. ..w....U ....w... .......L RL.U...R') },
+          { goal: { score: 1900 }, stars: [71, 80], map: rows('.L...L.. .....R.L LR...... ........ ........ ......RL L.R..... ..L...L.') },
+        ],
+      },
+      {
+        name: 'Calibration',
+        fact: 'Calibration adjusts a model until its results closely match what was measured.',
+        levels: [
+          { goal: { score: 2340 }, stars: [87, 93], map: rows('.B....B. ........ ........ ...BB... ........ LL....LL ........ ........') },
+          { goal: { water: 28 }, stars: [37, 49], map: rows('w......w .R....R. ........ wL....Lw wL....Lw ........ .R....R. w......w') },
+          { goal: { sun: 14, seed: 18 }, stars: [45, 55], map: rows('........ R......R .R....R. .S.UU.S. .S.UU.S. .R....R. R......R ........') },
+          { goal: { sun: 14, seed: 12, water: 14 }, stars: [51, 59], map: rows('R...s..R ..L.W... ..u.RuL. sWR..... .....RWs .LuR.u.. ...W.L.. R..s...R') },
+        ],
+      },
+      {
+        name: 'Forecast',
+        fact: 'An ensemble forecast runs a model many times to show the range of likely outcomes.',
+        levels: [
+          { goal: { water: 16, seed: 20 }, stars: [49, 59], map: rows('..wL.... ...s.... ..R..R.w ......sL Ls...... w.R..R.. ....s... ....Lw..') },
+          { goal: { water: 28 }, stars: [37, 46], map: rows('..w..w.. ..w..w.. ...BB... ..L..L.. ..L..L.. ...BB... ..w..w.. ..w..w..') },
+          { goal: { water: 16, seed: 16 }, stars: [43, 55], map: rows('........ R.LWWL.R ........ ...SS... ...SS... ........ R.LWWL.R ........') },
+          { goal: { seed: 18, sun: 18, water: 16 }, stars: [68, 79], map: rows('wR....Rw ........ US....SU .B.LL.B. .B.LL.B. US....SU ........ wR....Rw') },
+        ],
+      },
+    ],
+  },
+  {
+    name: 'Islands and coasts',
+    ending: 'Every island is protected!',
+    regions: [
+      {
+        name: 'Ridge to reef',
+        fact: 'Soil washed off eroding slopes can smother coral reefs downstream.',
+        levels: [
+          { goal: { seed: 10, water: 10, sun: 10 }, stars: [39, 49], map: rows('LuS....L ..W....u ......WS ...RR... ...RR... SW...... u....W.. L....SuL') },
+          { goal: { sun: 10, water: 12 }, stars: [31, 43], map: rows('........ ........ RU....UR W.UWWU.W ........ L......L ...RR... L......L') },
+          { goal: { sun: 18 }, stars: [23, 35], map: rows('...uu... B......B u..LL..u ........ ........ u..LL..u B......B ...uu...') },
+        ],
+      },
+      {
+        name: 'Storm surge',
+        fact: 'A storm surge is seawater pushed ashore mainly by a storm’s strong winds.',
+        levels: [
+          { goal: { sun: 12, water: 14 }, stars: [36, 52], map: rows('.U.LL.U. .w.BB.w. ........ ........ ........ ........ .w.BB.w. .U.LL.U.') },
+          { goal: { score: 1820 }, stars: [78, 91], map: rows('..B..B.. ........ ........ ........ ........ ........ ........ ..B..B..') },
+          { goal: { score: 1960 }, stars: [73, 82], map: rows('.BL..LB. ........ ........ ........ ........ ........ ........ .BL..LB.') },
+        ],
+      },
+      {
+        name: 'Salty wells',
+        fact: 'Pumping too much groundwater near the coast can draw seawater into wells.',
+        levels: [
+          { goal: { seed: 26 }, stars: [35, 46], map: rows('...ss... .R....R. ........ ..L..L.. ........ ........ .sL..Ls. .RssssR.') },
+          { goal: { water: 18, sun: 18 }, stars: [50, 60], map: rows('........ L..RR..L ...uu... ..R..R.. ........ .W....W. .u....u. LW....WL') },
+          { goal: { sun: 12, water: 12, seed: 12 }, stars: [46, 60], map: rows('........ u......u ..LWWL.. s.B..B.s s.B..B.s ..LWWL.. u......u ........') },
+        ],
+      },
+      {
+        name: 'Many islands',
+        fact: 'The Philippines has more than 7,600 islands.',
+        levels: [
+          { goal: { sun: 16, seed: 18 }, stars: [52, 61], map: rows('R......R ....S... ..U..U.. .S...... ......S. ..U..U.. ...S.... R......R') },
+          { goal: { seed: 30 }, stars: [40, 52], map: rows('L.....sL s....B.. .B..s... ..s..... .....s.. ...s..B. ..B....s Ls.....L') },
+          { goal: { water: 14, sun: 18 }, stars: [46, 60], map: rows('...BB... BW....WB W......W .ULBBLU. ..U..U.. ........ ........ .L.BB.L.') },
+        ],
+      },
+      {
+        name: 'Seagrass bed',
+        fact: 'Seagrasses are flowering plants that live under the sea.',
+        levels: [
+          { goal: { score: 2860 }, stars: [88, 100], map: rows('........ ........ L.R..R.L L......L L......L L.R..R.L ........ ........') },
+          { goal: { score: 2760 }, stars: [86, 97], map: rows('LL....LL ........ ...BB... ........ ........ ...BB... ........ LL....LL') },
+          { goal: { water: 16, seed: 18, sun: 16 }, stars: [68, 77], map: rows('.ULSSLU. ........ ...WW... ...BB... ...BB... ...WW... ........ .ULSSLU.') },
+        ],
+      },
+    ],
+  },
+  {
+    name: 'One water planet',
+    ending: 'You are a master of the water cycle!',
+    regions: [
+      {
+        name: 'Shared rivers',
+        fact: 'More than 150 countries share a river, lake or aquifer with a neighbour.',
+        levels: [
+          { goal: { sun: 22 }, stars: [28, 38], map: rows('........ L.u..u.L ..u..u.. ..B..B.. ..B..B.. ..u..u.. L.u..u.L ........') },
+          { goal: { water: 14, seed: 10 }, stars: [32, 43], map: rows('...BB... w......w ..s..s.. B......B L......L sL....Ls ...ww... ........') },
+          { goal: { score: 1640 }, stars: [67, 74], map: rows('........ ........ R..RR..R ........ ........ ........ L......L .L....L.') },
+        ],
+      },
+      {
+        name: 'Clean water',
+        fact: 'Clean water and sanitation for everyone is Sustainable Development Goal 6.',
+        levels: [
+          { goal: { score: 2080 }, stars: [72, 85], map: rows('........ ........ ........ R..LL..R R..LL..R ........ ........ ........') },
+          { goal: { water: 24 }, stars: [33, 44], map: rows('..w..w.. ........ w...R..w ..R..... .....R.. w..R...w ........ ..w..w..') },
+          { goal: { seed: 12, sun: 12 }, stars: [35, 48], map: rows('..s..s.. ........ .U....U. RL....LR RL....LR .U....U. ........ ..s..s..') },
+        ],
+      },
+      {
+        name: 'Water footprint',
+        fact: 'A water footprint counts the water used to make the things we eat, wear and buy.',
+        levels: [
+          { goal: { water: 12, sun: 10, seed: 10 }, stars: [41, 55], map: rows('...ss... .Lu..uL. .W....W. ...RR... .u....u. ........ s.R..R.s ..WLLW..') },
+          { goal: { sun: 18, seed: 14 }, stars: [46, 58], map: rows('L.s..s.L U.R..R.U L......L ........ ........ ..R..R.. ........ Us....sU') },
+          { goal: { water: 24 }, stars: [31, 40], map: rows('...ww... .Bw..wB. .L....L. ........ ........ .L....L. .Bw..wB. ...ww...') },
+        ],
+      },
+      {
+        name: 'Fog harvest',
+        fact: 'In some dry places, people collect drinking water from fog with nets.',
+        levels: [
+          { goal: { water: 16, seed: 18 }, stars: [52, 65], map: rows('.W.s..R. R..R...W ........ ......Rs sR...... ........ W...R..R .R..s.W.') },
+          { goal: { score: 2480 }, stars: [92, 103], map: rows('L......L ...BB... ........ ........ ........ ........ ...BB... L......L') },
+          { goal: { score: 2820 }, stars: [101, 114], map: rows('.R....L. LBR...BR ......R. ........ ........ .R...... RB...RBL .L....R.') },
+        ],
+      },
+      {
+        name: 'Blue planet',
+        fact: 'Water covers about 71% of Earth’s surface.',
+        levels: [
+          { goal: { seed: 26 }, stars: [32, 41], map: rows('........ s..ss..s L......L ..LBBL.. ..LBBL.. L......L s..ss..s ........') },
+          { goal: { sun: 16, seed: 16 }, stars: [51, 68], map: rows('.R....R. U......U ...SS... .L....L. .L....L. ...SS... U......U .R....R.') },
+          { goal: { sun: 18, water: 16, seed: 18 }, stars: [67, 80], map: rows('USWL..RU R......S .......W ...RR..L L..RR... W....... S......R UR..LWSU') },
         ],
       },
     ],

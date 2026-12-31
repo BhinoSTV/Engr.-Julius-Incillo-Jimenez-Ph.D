@@ -458,6 +458,7 @@ const BasinBlocks = () => {
             help={
               <p className="text-sm text-muted-foreground">
                 Drag a piece onto the board, or tap a piece and then a square. Pieces do not rotate.
+                {game.board.some((b) => b?.levee) && ' Dark brick levees never clear, but they count toward a full line.'}
                 {game.board.some((b) => b?.rock === true && !b.item) && ' Cracked grey rocks take two clears.'}
                 {game.board.some((b) => b?.rock === true && b.item) && ' Items in grey rock need one clear to free them and one to collect them.'}
                 {game.board.some((b) => b?.rock === 2) && ' Dark boulders take three clears.'}
