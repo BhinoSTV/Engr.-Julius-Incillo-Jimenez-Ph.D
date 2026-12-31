@@ -7,6 +7,8 @@ export interface Player {
   /** Basin Blocks: best stars per level and best endless score. */
   stars: number[];
   bestEndless: number;
+  /** Signs in with an ADAL account, so has no password here. */
+  adal: boolean;
 }
 
 export class ApiError extends Error {
@@ -28,6 +30,22 @@ export async function api<T>(action: string, body?: unknown): Promise<T> {
   if (!data) throw new ApiError(response.status === 404 || response.ok ? 404 : 0, 'The ranking is not available right now.');
   if (!response.ok) throw new ApiError(response.status, data.error ?? 'Something went wrong. Please try again.');
   return data;
+}
+
+/** The page of the LMS that signs someone in and sends them back here with #adal. */
+export const ADAL_DOOR = '/ADAL/games';
+
+/** A one-time pass from the LMS, for whoever is signed in to it in this browser; null when nobody is. */
+export async function adalPass(): Promise<string | null> {
+  const response = await fetch('/ADAL/api/games/pass', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: '{}',
+  }).catch(() => null);
+  const data = await response?.json().catch(() => null);
+  if (response?.status === 401) return null;
+  if (!data?.pass) throw new ApiError(response?.status ?? 0, data?.error ?? 'ADAL cannot be reached right now. Please try again later.');
+  return data.pass;
 }
 
 /** Turns the password into a key on this device, slowly on purpose. The password itself is never sent. */

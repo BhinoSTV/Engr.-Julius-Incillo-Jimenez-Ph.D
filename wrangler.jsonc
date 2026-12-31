@@ -13,5 +13,7 @@
   "durable_objects": {
     "bindings": [{ "name": "VISITORS", "class_name": "VisitorCounter" }, { "name": "GAMES", "class_name": "GameServer" }]
   },
+  // The LMS at /ADAL (its own Worker), asked whether a player really is signed in there.
+  "services": [{ "binding": "ADAL", "service": "jujus-adal" }],
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["VisitorCounter"] }, { "tag": "v2", "new_sqlite_classes": ["GameServer"] }]
 }

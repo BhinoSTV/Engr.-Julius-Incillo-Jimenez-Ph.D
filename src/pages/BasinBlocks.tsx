@@ -78,7 +78,9 @@ const BasinBlocks = () => {
     const last = lastOwner();
     return { owner: last, save: load(last) };
   });
-  const [view, setView] = useState<View>('map');
+  // ADAL sends its students here with #adal, to join the ranking with that account.
+  const [fromAdal] = useState(() => window.location.hash === '#adal');
+  const [view, setView] = useState<View>(fromAdal ? 'account' : 'map');
   /** The chapter shown on the map; null follows the player's progress. */
   const [picked, setPicked] = useState<number | null>(null);
   const [sent, setSent] = useState(0);
@@ -88,6 +90,10 @@ const BasinBlocks = () => {
     (change: (save: Save) => Save) => setData((d) => ({ ...d, save: change(d.save) })),
     [],
   );
+
+  useEffect(() => {
+    if (fromAdal) window.history.replaceState(window.history.state, '', window.location.pathname);
+  }, [fromAdal]);
 
   useEffect(() => store(owner, save), [owner, save]);
 
@@ -347,6 +353,7 @@ const BasinBlocks = () => {
                     accept(next);
                   }}
                   onRetry={refresh}
+                  fromAdal={fromAdal}
                 />
               </div>
             )}

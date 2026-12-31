@@ -49,6 +49,11 @@ export class GameServer extends DurableObject {
       CREATE TABLE IF NOT EXISTS replays (player INTEGER NOT NULL, level INTEGER NOT NULL, game TEXT NOT NULL, PRIMARY KEY (player, level));
       CREATE TABLE IF NOT EXISTS attempts (key TEXT PRIMARY KEY, count INTEGER NOT NULL, until INTEGER NOT NULL);
     `);
+    // The LMS's random ID for players who sign in from there. They have no password here.
+    if (!this.one("SELECT 1 FROM pragma_table_info('players') WHERE name = 'adal'")) {
+      this.sql.exec('ALTER TABLE players ADD COLUMN adal TEXT');
+    }
+    this.sql.exec('CREATE UNIQUE INDEX IF NOT EXISTS players_adal ON players (adal)');
   }
 
   one(query, ...values) {
@@ -93,6 +98,7 @@ export class GameServer extends DurableObject {
       const ip = request.headers.get('CF-Connecting-IP') ?? 'local';
 
       if (action === 'register') return await this.register(body, ip);
+      if (action === 'adal') return await this.adal(body);
       if (action === 'login') return await this.login(body, ip);
       if (action === 'recover') return await this.recover(body, ip);
       if (action === 'logout') {
@@ -103,7 +109,9 @@ export class GameServer extends DurableObject {
       if (action === 'run') return this.reply(this.run(body, player));
       if (action === 'delete') {
         this.limit(`login:${ip}:${player.key}`, 10, HOUR / 4);
-        if (!(await this.matches(player, body.password))) throw new Refusal(403, 'That password is not right.');
+        if (player.adal) {
+          if ((await this.redeem(body.pass)) !== player.adal) throw new Refusal(403, 'Sign in to ADAL with the account you play with, then try again.');
+        } else if (!(await this.matches(player, body.password))) throw new Refusal(403, 'That password is not right.');
         for (const table of ['sessions', 'endless', 'levels', 'replays']) this.sql.exec(`DELETE FROM ${table} WHERE player = ?`, player.id);
         this.sql.exec('DELETE FROM players WHERE id = ?', player.id);
         return this.reply({ player: null }, '');
@@ -146,10 +154,43 @@ export class GameServer extends DurableObject {
     return { salt, password: await sha256(salt + password), code, recovery: await sha256(salt + code) };
   }
 
-  async register(body, ip) {
-    const name = cleanName(body.name);
+  /** Asks the LMS who a one-time pass belongs to. The answer is a random ID, never a name or an email. */
+  async redeem(pass) {
+    if (!HEX_256.test(pass)) throw new Refusal(400, 'Not readable.');
+    const response = await this.env.ADAL.fetch('https://drjuliusjimenez.com/ADAL/api/games/redeem', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ pass }),
+    }).catch(() => null);
+    const data = await response?.json().catch(() => null);
+    if (response?.status === 403) throw new Refusal(403, 'The ADAL sign-in has expired. Please try again.');
+    if (!response?.ok || !/^[0-9a-f]{32}$/.test(data?.id)) throw new Refusal(503, 'ADAL cannot be reached right now. Please try again later.');
+    return data.id;
+  }
+
+  /** Signs in from the LMS. The first time, the player also chooses a name. */
+  async adal(body) {
+    const id = await this.redeem(body.pass);
+    const known = this.one('SELECT * FROM players WHERE adal = ?', id);
+    if (known) return this.signIn(known);
+    if (body.name === undefined) return this.reply({ player: null, chooseName: true });
+    const name = this.newName(body.name);
+    const player = this.one(
+      "INSERT INTO players (name, key, salt, password, recovery, created, adal) VALUES (?, ?, '', '', '', ?, ?) ON CONFLICT DO NOTHING RETURNING *",
+      name, name.toLowerCase(), Date.now(), id);
+    if (!player) throw new Refusal(409, 'That name is taken. Please choose another.');
+    return this.signIn(player);
+  }
+
+  newName(value) {
+    const name = cleanName(value);
     if (!NAME.test(name)) throw new Refusal(400, 'Use 3 to 20 letters or numbers. Spaces, dots and dashes are fine in between.');
     if (RESERVED.test(name)) throw new Refusal(400, 'That name is reserved. Please choose another.');
+    return name;
+  }
+
+  async register(body, ip) {
+    const name = this.newName(body.name);
     // Generous, because a whole class can share one internet address.
     this.limit(`register:${ip}`, 100, DAY);
     const c = await this.credentials(body.password);
@@ -169,7 +210,7 @@ export class GameServer extends DurableObject {
 
   async login(body, ip) {
     const player = this.find(body, ip);
-    if (!player || !(await this.matches(player, body.password))) throw new Refusal(403, 'That name and password do not match.');
+    if (!player || player.adal || !(await this.matches(player, body.password))) throw new Refusal(403, 'That name and password do not match.');
     return this.signIn(player);
   }
 
@@ -177,7 +218,7 @@ export class GameServer extends DurableObject {
     const player = this.find(body, ip);
     const letters = String(body.recovery ?? '').toUpperCase().replace(/[^0-9A-F]/g, '');
     const code = letters.match(/.{1,5}/g)?.join('-') ?? '';
-    if (!player || (await sha256(player.salt + code)) !== player.recovery) {
+    if (!player || player.adal || (await sha256(player.salt + code)) !== player.recovery) {
       throw new Refusal(403, 'That name and recovery code do not match.');
     }
     const c = await this.credentials(body.password);
@@ -192,7 +233,7 @@ export class GameServer extends DurableObject {
       if (row.level < stars.length) stars[row.level] = row.stars;
     }
     const best = this.one('SELECT MAX(score) AS score FROM endless WHERE player = ?', player.id);
-    return { name: player.name, stars, bestEndless: best?.score ?? 0 };
+    return { name: player.name, stars, bestEndless: best?.score ?? 0, adal: !!player.adal };
   }
 
   /**
