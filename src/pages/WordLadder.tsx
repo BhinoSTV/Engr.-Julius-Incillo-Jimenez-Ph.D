@@ -21,6 +21,7 @@ import {
 } from '@/games/word-ladder/engine';
 import { ApiError, api, useAccount } from '@/games/account';
 import Tiles from '@/games/word-ladder/Tiles';
+import { DAILY_WORTH } from '@/games/word-ladder/worth';
 import { addResult, loadGames, loadRanked, loadResults, saveGames, saveRanked, streak, type Games } from '@/games/word-ladder/storage';
 
 type Tab = Mode | 'stats';
@@ -237,7 +238,7 @@ const WordLadder = () => {
   const rankText = (g: Game) => {
     if (ranked?.day === g.day) {
       return ranked.name === name
-        ? `${plural(ranked.stars, 'star')} added to the ranking.`
+        ? `${plural(ranked.stars * DAILY_WORTH, 'star')} added to the ranking.`
         : `These stars count for ${ranked.name}, who played on this device.`;
     }
     if (name) return rankError ? `Not in the ranking yet. ${rankError}` : 'Sending to the ranking';
@@ -300,7 +301,7 @@ const WordLadder = () => {
               {resultText(g)}
               {mode === 'daily' && solved && (
                 <span className="mt-1 block text-sm font-normal">
-                  {plural(starsForLadder(steps, g.par, g.hints), 'star')} earned. {rankText(g)}{' '}
+                  {plural(starsForLadder(steps, g.par, g.hints) * DAILY_WORTH, 'star')} earned. {rankText(g)}{' '}
                   {state !== 'unavailable' && <Link className="underline" to="/games/ranking?game=word">See the ranking</Link>}
                 </span>
               )}
@@ -362,7 +363,7 @@ const WordLadder = () => {
             </li>
           ))}
         </ul>
-        <p className="mt-4 text-sm text-muted-foreground">Your results are kept in this browser. When you are signed in, solved daily puzzles also earn stars in the ranking.</p>
+        <p className="mt-4 text-sm text-muted-foreground">Your results are kept in this browser. When you are signed in, solved daily puzzles also earn up to {3 * DAILY_WORTH} stars each in the ranking.</p>
       </section>
     );
   };

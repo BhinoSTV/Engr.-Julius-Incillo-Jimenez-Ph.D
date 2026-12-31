@@ -2,6 +2,7 @@ import { DurableObject } from 'cloudflare:workers';
 import { newGame, play, starsFor } from '../src/games/basin-blocks/engine.ts';
 import { LEVELS } from '../src/games/basin-blocks/levels.ts';
 import { addDays, checkGuess, dailyGame, starsForLadder, today } from '../src/games/word-ladder/engine.ts';
+import { DAILY_WORTH } from '../src/games/word-ladder/worth.ts';
 import { ClassLadder, GUEST_DAYS } from './ladder.js';
 import { Refusal } from './refusal.js';
 
@@ -332,7 +333,7 @@ export class GameServer extends DurableObject {
 
   /**
    * Records a solved daily Word Ladder. The words are checked here, but the number of hints is what the browser
-   * says. The first result of a day stays.
+   * says. The first result of a day stays. Stored and answered as 3, 2 or 1; the rankings multiply it by DAILY_WORTH.
    */
   daily(body, player) {
     this.limit(`daily:${player.id}`, 60, HOUR);
@@ -353,7 +354,8 @@ export class GameServer extends DurableObject {
 
   /** The query behind each ranking. Ties go to fewer pieces, then to whoever got there first. */
   board(name) {
-    const ladder = 'SELECT player, SUM(stars) AS score, 0 AS pieces, MAX(at) AS at FROM ladder_stars WHERE game = ? GROUP BY player';
+    const worth = `stars * CASE game WHEN 'word' THEN ${DAILY_WORTH} ELSE 1 END`;
+    const ladder = `SELECT player, SUM(${worth}) AS score, 0 AS pieces, MAX(at) AS at FROM ladder_stars WHERE game = ? GROUP BY player`;
     const boards = {
       week: ['SELECT player, score, 0 AS pieces, at FROM endless WHERE week = ?', week()],
       all: ['SELECT player, MAX(score) AS score, 0 AS pieces, at FROM endless GROUP BY player'],
@@ -363,7 +365,7 @@ export class GameServer extends DurableObject {
       // Every star from every game. A new game with stars joins here.
       global: [`SELECT player, SUM(stars) AS score, 0 AS pieces, MAX(at) AS at, SUM(stars * (game = 'basin')) AS basin,
           SUM(stars * (game = 'word')) AS word, SUM(stars * (game = 'class')) AS class
-        FROM (SELECT player, 'basin' AS game, stars, at FROM levels UNION ALL SELECT player, game, stars, at FROM ladder_stars)
+        FROM (SELECT player, 'basin' AS game, stars, at FROM levels UNION ALL SELECT player, game, ${worth}, at FROM ladder_stars)
         GROUP BY player`],
     };
     if (!Object.hasOwn(boards, name ?? '')) throw new Refusal(404, 'Not found.');
