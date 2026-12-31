@@ -5,7 +5,7 @@ import GamesLayout from '../components/GamesLayout';
 import { Button } from '@/components/ui/button';
 import PlayField, { ITEM_ICONS, ITEM_NAMES } from '@/games/basin-blocks/PlayField';
 import { newGame, starsFor, type Game, type Move } from '@/games/basin-blocks/engine';
-import { CHAPTERS, LEVELS, REGIONS, type Item } from '@/games/basin-blocks/levels';
+import { CHAPTERS, LEVELS, REGIONS, SECRET_START, type Item } from '@/games/basin-blocks/levels';
 import Ranking, { type Board } from '@/games/basin-blocks/Ranking';
 import {
   clear, hasProgress, lastOwner, load, rememberOwner, store, withGuest, withMove, withPlayer, type Run, type Save,
@@ -173,6 +173,10 @@ const BasinBlocks = () => {
 
   const game = view === 'adventure' || view === 'endless' ? save[view] : null;
   const total = save.stars.reduce((a, b) => a + b, 0);
+  // Nothing on the page hints at the secret levels before they are reached.
+  const found = save.stars[SECRET_START - 1] > 0;
+  const pages = found ? PAGES : PAGES.filter((p) => p.first < SECRET_START);
+  const levelCount = found ? LEVELS.length : SECRET_START;
   const isOpen = (level: number) => level === 0 || save.stars[level - 1] > 0;
 
   const openLevel = (level: number) => {
@@ -208,7 +212,7 @@ const BasinBlocks = () => {
 
   const map = () => {
     const next = save.stars.findIndex((n) => !n);
-    const page = picked ?? pageOf(next < 0 ? LEVELS.length - 1 : next);
+    const page = Math.min(picked ?? pageOf(next < 0 ? LEVELS.length - 1 : next), pages.length - 1);
     let level = PAGES[page].first;
     return (
       <div className="flex h-full flex-col gap-2">
@@ -225,12 +229,12 @@ const BasinBlocks = () => {
                 setView('ranking');
               }}
             >
-              <span className="block">Stars: {total}/{LEVELS.length * 3} | {rankText(player.ranks.levels)}</span>
+              <span className="block">Stars: {total}/{levelCount * 3} | {rankText(player.ranks.levels)}</span>
               <span className="block">Endless: {save.bestEndless} | {rankText(player.ranks.endless)}</span>
             </button>
           ) : (
             <span className="text-right text-sm text-muted-foreground">
-              Best: {save.bestEndless} | Stars: {total}/{LEVELS.length * 3}
+              Best: {save.bestEndless} | Stars: {total}/{levelCount * 3}
             </span>
           )}
         </div>
@@ -241,10 +245,10 @@ const BasinBlocks = () => {
           <p className="text-center text-sm font-semibold leading-tight" aria-live="polite">
             {PAGES[page].name}
             <span className="block text-xs font-normal">
-              Levels {PAGES[page].first + 1} to {PAGES[page].first + PAGES[page].count} | Chapter {page + 1} of {PAGES.length}
+              Levels {PAGES[page].first + 1} to {PAGES[page].first + PAGES[page].count} | Chapter {page + 1} of {pages.length}
             </span>
           </p>
-          <Button type="button" size="icon" variant="ghost" aria-label="Next chapter" disabled={page === PAGES.length - 1} onClick={() => setPicked(page + 1)}>
+          <Button type="button" size="icon" variant="ghost" aria-label="Next chapter" disabled={page === pages.length - 1} onClick={() => setPicked(page + 1)}>
             <ChevronRight aria-hidden="true" />
           </Button>
         </div>
@@ -354,6 +358,11 @@ const BasinBlocks = () => {
             <p className="text-lg font-bold">
               {won ? (ending || `Level ${g.level! + 1} complete`) : 'No room left'}
             </p>
+            {won && g.level === SECRET_START - 1 && LEVELS.length > SECRET_START && (
+              <p className="my-2 rounded-md border bg-secondary p-2 text-sm font-semibold">
+                You found a hidden world! {LEVELS.length - SECRET_START} secret levels are now open.
+              </p>
+            )}
             <p className="text-sm">
               {won
                 ? `${g.placed} pieces used.${stars < 3 ? ` Use ${LEVELS[g.level!].stars[0]} or fewer for three stars.` : ''}`
@@ -458,6 +467,7 @@ const BasinBlocks = () => {
             help={
               <p className="text-sm text-muted-foreground">
                 Drag a piece onto the board, or tap a piece and then a square. Pieces do not rotate.
+                {game.board.some((b) => b?.cloud) && ' Storm clouds burst when cleared and clear the squares around them.'}
                 {game.board.some((b) => b?.levee) && ' Dark brick levees never clear, but they count toward a full line.'}
                 {game.board.some((b) => b?.rock === true && !b.item) && ' Cracked grey rocks take two clears.'}
                 {game.board.some((b) => b?.rock === true && b.item) && ' Items in grey rock need one clear to free them and one to collect them.'}
