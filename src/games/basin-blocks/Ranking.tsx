@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { ApiError, api } from '../account';
 
-type Board = 'week' | 'all' | 'levels';
+export type Board = 'week' | 'all' | 'levels';
 
 interface Table {
   total: number;
@@ -10,14 +10,20 @@ interface Table {
 }
 
 const BOARDS: [Board, string, string][] = [
-  ['week', 'This week', 'Best endless score since Monday, Philippine time.'],
-  ['all', 'All time', 'Best endless score ever.'],
-  ['levels', 'Levels', 'Most stars. Ties go to whoever used fewer pieces.'],
+  ['levels', 'Levels', 'Most stars in the levels. Ties go to whoever used fewer pieces.'],
+  ['week', 'Endless: week', 'Best endless score since Monday, Philippine time.'],
+  ['all', 'Endless: all', 'Best endless score ever.'],
 ];
 
 /** `version` changes when a new score has been sent, so the table reloads. */
-const Ranking = ({ version, signedIn, onRegister }: { version: number; signedIn: boolean; onRegister: () => void }) => {
-  const [board, setBoard] = useState<Board>('week');
+const Ranking = ({ board, onBoard, version, signedIn, onRegister, notice }: {
+  board: Board;
+  onBoard: (board: Board) => void;
+  version: number;
+  signedIn: boolean;
+  onRegister: () => void;
+  notice: React.ReactNode;
+}) => {
   const [table, setTable] = useState<Table | null>(null);
   const [error, setError] = useState('');
 
@@ -37,13 +43,14 @@ const Ranking = ({ version, signedIn, onRegister }: { version: number; signedIn:
     <div className="flex h-full flex-col gap-2">
       <div role="group" aria-label="Ranking" className="flex gap-2">
         {BOARDS.map(([key, label]) => (
-          <Button key={key} type="button" size="sm" variant={board === key ? 'default' : 'outline'} aria-pressed={board === key} onClick={() => setBoard(key)}>
+          <Button key={key} type="button" size="sm" variant={board === key ? 'default' : 'outline'} aria-pressed={board === key} onClick={() => onBoard(key)}>
             {label}
           </Button>
         ))}
       </div>
       <p className="text-sm text-muted-foreground">{BOARDS.find(([key]) => key === board)![2]}</p>
       <div data-scroll className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+        {notice}
         {error && <p role="alert">{error}</p>}
         {!error && !table && <p className="text-muted-foreground">Loading</p>}
         {table && table.rows.length === 0 && <p>No scores yet. The first place is open.</p>}

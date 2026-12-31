@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Droplet, Sprout, Sun, type LucideIcon } from 'lucide-react';
+import { Ban, Droplet, Sprout, Sun, type LucideIcon } from 'lucide-react';
 import { SHAPES, SIZE, fits, fitsAnywhere, play, wouldClear, type Block, type Game, type Move, type Piece } from './engine';
 import type { Item } from './levels';
 import './layout.css';
@@ -325,21 +325,31 @@ const PlayField = ({ game, onMove, info, help, overlay }: Props) => {
                 if (suppressClick.current && e.detail !== 0) return;
                 select(i, e.detail === 0);
               }}
-              className={`flex h-[var(--tray-height)] touch-none items-center justify-center rounded-md border bg-background enabled:active:bg-secondary focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary ${
+              className={`relative flex h-[var(--tray-height)] touch-none items-center justify-center rounded-md border bg-background enabled:active:bg-secondary focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary ${
                 selected === i ? 'border-primary ring-2 ring-primary' : ''
               } ${p ? 'cursor-grab' : ''}`}
             >
               {p && (
-                <span className={dragged && drag!.slot === i ? 'opacity-20' : stuck ? 'opacity-40' : ''}>
+                <span className={dragged && drag!.slot === i ? 'opacity-20' : ''}>
                   <PieceView piece={p} cell="var(--cell)" />
                 </span>
+              )}
+              {stuck && (
+                <Ban size={16} aria-hidden="true" data-stuck className="absolute right-1 top-1 text-muted-foreground" />
               )}
             </button>
           );
         })}
       </div>
       <div className="bb-help">
-        {help}
+        {game.status === 'playing' && game.tray.some((p) => p && !fitsAnywhere(game.board, p.shape)) ? (
+          <p className="text-sm text-muted-foreground">
+            <Ban size={14} aria-hidden="true" className="mr-1 inline align-[-2px]" />
+            No room for this piece yet. Place another and clear a line to make space.
+          </p>
+        ) : (
+          help
+        )}
         <p className="sr-only" role="status">{status}</p>
       </div>
 

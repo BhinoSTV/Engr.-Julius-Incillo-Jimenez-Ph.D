@@ -2,6 +2,11 @@ import { useCallback, useEffect, useState } from 'react';
 
 // Player accounts, shared by any game that has a ranking. The server side is worker/games.js.
 
+export interface Rank {
+  place: number;
+  total: number;
+}
+
 export interface Player {
   name: string;
   /** Basin Blocks: best stars per level and best endless score. */
@@ -9,6 +14,8 @@ export interface Player {
   bestEndless: number;
   /** Signs in with an ADAL account, so has no password here. */
   adal: boolean;
+  /** Places in the rankings; null before the first score there. */
+  ranks: { levels: Rank | null; endless: Rank | null };
 }
 
 export class ApiError extends Error {
