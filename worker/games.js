@@ -1,8 +1,11 @@
 import { DurableObject } from 'cloudflare:workers';
 import { newGame, play, starsFor } from '../src/games/basin-blocks/engine.ts';
 import { LEVELS } from '../src/games/basin-blocks/levels.ts';
+import { ClassLadder, GUEST_DAYS } from './ladder.js';
+import { Refusal } from './refusal.js';
 
 const COOKIE = 'games_session';
+const GUEST_COOKIE = 'ladder_guest';
 const SESSION_DAYS = 90;
 const DAY = 24 * 60 * 60 * 1000;
 const HOUR = 60 * 60 * 1000;
@@ -22,13 +25,6 @@ const cleanName = (name) => String(name ?? '').normalize('NFKC').trim().replace(
 function week(now = Date.now()) {
   const local = new Date(now + 8 * HOUR);
   return new Date(local.getTime() - ((local.getUTCDay() + 6) % 7) * DAY).toISOString().slice(0, 10);
-}
-
-class Refusal extends Error {
-  constructor(status, message) {
-    super(message);
-    this.status = status;
-  }
 }
 
 /** Player accounts and rankings. One object holds them all. */
@@ -54,6 +50,12 @@ export class GameServer extends DurableObject {
       this.sql.exec('ALTER TABLE players ADD COLUMN adal TEXT');
     }
     this.sql.exec('CREATE UNIQUE INDEX IF NOT EXISTS players_adal ON players (adal)');
+    this.ladder = new ClassLadder(this);
+  }
+
+  /** Wakes up to erase class ladder guests whose time is up. */
+  async alarm() {
+    await this.ladder.purge();
   }
 
   one(query, ...values) {
@@ -78,8 +80,13 @@ export class GameServer extends DurableObject {
       const player = tokenHash
         ? this.one('SELECT p.* FROM sessions s JOIN players p ON p.id = s.player WHERE s.token = ? AND s.expires > ?', tokenHash, Date.now())
         : null;
+      const ip = request.headers.get('CF-Connecting-IP') ?? 'local';
+      const guestToken = /(?:^|;\s*)ladder_guest=([0-9a-f]{64})/.exec(request.headers.get('Cookie') ?? '')?.[1];
+      const who = { player, guest: guestToken ? await sha256(guestToken) : null, ip };
 
       if (request.method === 'GET') {
+        if (action === 'ladder/mine') return this.reply(this.ladder.mine(who));
+        if (action === 'ladder/class') return this.reply(this.ladder.view(url.searchParams.get('code'), who));
         if (action === 'me') return this.reply({ player: player && this.profile(player) });
         if (action === 'ranking') return this.reply(this.ranking(url.searchParams.get('board'), player));
         throw new Refusal(404, 'Not found.');
@@ -95,8 +102,8 @@ export class GameServer extends DurableObject {
       } catch {
         throw new Refusal(400, 'Not readable.');
       }
-      const ip = request.headers.get('CF-Connecting-IP') ?? 'local';
 
+      if (action.startsWith('ladder/')) return await this.classLadder(action.slice('ladder/'.length), body, who, guestToken);
       if (action === 'register') return await this.register(body, ip);
       if (action === 'adal') return await this.adal(body);
       if (action === 'login') return await this.login(body, ip);
@@ -113,6 +120,7 @@ export class GameServer extends DurableObject {
           if ((await this.redeem(body.pass)) !== player.adal) throw new Refusal(403, 'Sign in to ADAL with the account you play with, then try again.');
         } else if (!(await this.matches(player, body.password))) throw new Refusal(403, 'That password is not right.');
         for (const table of ['sessions', 'endless', 'levels', 'replays']) this.sql.exec(`DELETE FROM ${table} WHERE player = ?`, player.id);
+        this.ladder.forgetPlayer(player.id);
         this.sql.exec('DELETE FROM players WHERE id = ?', player.id);
         return this.reply({ player: null }, '');
       }
@@ -121,6 +129,27 @@ export class GameServer extends DurableObject {
       if (error instanceof Refusal) return this.reply({ error: error.message }, undefined, error.status);
       throw error;
     }
+  }
+
+  /** Changes to a class word ladder, which guests can make too. They are known by a cookie of their own. */
+  async classLadder(action, body, who, guestToken) {
+    if (action === 'join') {
+      const token = guestToken ?? random(32);
+      const view = await this.ladder.join(body, who, await sha256(token));
+      return this.guestCookie(this.reply(view), who.player ? undefined : token);
+    }
+    if (action === 'keep') return this.guestCookie(this.reply(this.ladder.keep(who)), '');
+    if (action === 'forget') return this.guestCookie(this.reply({}), '');
+    if (!['create', 'draw', 'play', 'undo', 'hint', 'remove', 'delete'].includes(action)) throw new Refusal(404, 'Not found.');
+    return this.reply(this.ladder[action](body, who));
+  }
+
+  guestCookie(response, token) {
+    if (token !== undefined) {
+      response.headers.append('Set-Cookie',
+        `${GUEST_COOKIE}=${token}; Path=/api/games; Max-Age=${token ? GUEST_DAYS * 86400 : 0}; Secure; HttpOnly; SameSite=Strict`);
+    }
+    return response;
   }
 
   /** `token` sets the session cookie; an empty one clears it. */

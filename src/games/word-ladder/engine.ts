@@ -157,10 +157,10 @@ export function dailyGame(day: string): Game | null {
   return game && { ...game, day };
 }
 
-export const lastWord = (game: Game) => game.path[game.path.length - 1];
+export const lastWord = (game: Pick<Game, 'path'>) => game.path[game.path.length - 1];
 
 /** Returns the reason a guess is not allowed, or null when it is valid. */
-export function checkGuess(game: Game, guess: string): string | null {
+export function checkGuess(game: Pick<Game, 'path'>, guess: string): string | null {
   const last = lastWord(game);
   const U = (s: string) => s.toUpperCase();
   if (!guess) return 'Type a word first.';

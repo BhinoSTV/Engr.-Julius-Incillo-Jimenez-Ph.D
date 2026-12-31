@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { ADAL_DOOR, ApiError, adalPass, api, stretch, type AccountState, type Player } from './account';
+import { ApiError, adalPass, api, goToAdal, stretch, type AccountState, type Player } from './account';
 
 type Form = 'register' | 'login' | 'recover' | 'adal';
 
@@ -22,9 +22,11 @@ interface Props {
   onRetry: () => void;
   /** Arrived from ADAL to sign in with that account. */
   fromAdal: boolean;
+  /** Why to register, for pages that are not about the ranking. */
+  intro?: string;
 }
 
-const AccountPanel = ({ state, player, guestScores, onChange, onDelete, onRetry, fromAdal }: Props) => {
+const AccountPanel = ({ state, player, guestScores, onChange, onDelete, onRetry, fromAdal, intro }: Props) => {
   const [form, setForm] = useState<Form>('register');
   const [name, setName] = useState('');
   const [password, setPassword] = useState('');
@@ -58,7 +60,7 @@ const AccountPanel = ({ state, player, guestScores, onChange, onDelete, onRetry,
     attempt(async () => {
       const pass = await adalPass();
       if (!pass) {
-        if (mayLeave) window.location.href = ADAL_DOOR;
+        if (mayLeave) goToAdal();
         else setError('You are not signed in to ADAL yet. Tap Continue with ADAL.');
         return;
       }
@@ -154,7 +156,7 @@ const AccountPanel = ({ state, player, guestScores, onChange, onDelete, onRetry,
             }}
           >
             <p>
-              This permanently removes your account and your scores from the ranking.
+              This permanently removes your account, your scores in the rankings and any class ladders you made or joined.
               {player.adal && ' Your ADAL account and coursework are not affected.'}
             </p>
             {!player.adal && <label className="block text-sm font-semibold">
@@ -177,7 +179,7 @@ const AccountPanel = ({ state, player, guestScores, onChange, onDelete, onRetry,
       <div>
         <h2 className="text-lg font-bold">{FORMS[form].title}</h2>
         <p className="text-sm text-muted-foreground">
-          {form === 'register' && 'Join the ranking. No email needed. As a guest, your scores stay on this device only.'}
+          {form === 'register' && (intro ?? 'Join the ranking. No email needed. As a guest, your scores stay on this device only.')}
           {form === 'adal' && 'Your ADAL account is confirmed. Your real name, email and student number are not shared with the game.'}
           {form === 'login' && 'Play under your name on any device.'}
           {form === 'recover' && 'Use the recovery code you were given when you registered.'}
