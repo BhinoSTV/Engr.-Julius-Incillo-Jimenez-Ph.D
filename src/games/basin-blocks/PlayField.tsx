@@ -14,22 +14,28 @@ const BEVEL = 'shadow-[inset_0_2px_0_rgba(255,255,255,0.35),inset_0_-3px_0_rgba(
 const GAP = 2;
 /** How far a finger-dragged piece floats above the finger, so it stays visible. */
 const TOUCH_LIFT = 56;
+/** The float shrinks as the finger nears the bottom of the screen, so the lowest rows stay reachable. */
+const liftAt = (y: number) => Math.min(TOUCH_LIFT, Math.max(0, (window.innerHeight - y - 16) * 0.8));
 
 const Square = ({ block, className = '' }: { block: Block; className?: string }) => {
   const Icon = block.item && ITEM_ICONS[block.item];
   return (
     <span
       className={`flex h-full w-full items-center justify-center rounded-[18%] ${BEVEL} ${
-        block.rock ? 'bg-stone-500' : COLOR_CLASSES[block.color]
+        block.rock === 2 ? 'bg-stone-700' : block.rock ? 'bg-stone-500' : COLOR_CLASSES[block.color]
       } ${className}`}
     >
-      {block.rock && (
-        <svg viewBox="0 0 20 20" className="h-4/5 w-4/5" fill="none" stroke="rgba(0,0,0,0.45)" strokeWidth="1.5">
-          <path d="M4 3l4 5-2 4 5 5M8 8l6-2 3 3" />
+      {block.rock && !Icon && (
+        <svg viewBox="0 0 20 20" className="h-4/5 w-4/5" fill="none" stroke={block.rock === 2 ? 'rgba(255,255,255,0.55)' : 'rgba(0,0,0,0.45)'} strokeWidth="1.5">
+          <path d={block.rock === 2 ? 'M3 15l4-9 6-2 4 6-2 6z M7 6l3 5 5 5M10 11l7-1' : 'M4 3l4 5-2 4 5 5M8 8l6-2 3 3'} />
         </svg>
       )}
       {Icon && (
-        <span className="flex h-[72%] w-[72%] items-center justify-center rounded-full bg-white text-slate-900">
+        <span
+          className={`flex h-[72%] w-[72%] items-center justify-center rounded-full ${
+            block.rock ? 'border-2 border-dashed border-white/80 text-white' : 'bg-white text-slate-900'
+          }`}
+        >
           <Icon className="h-3/4 w-3/4" strokeWidth={2.5} />
         </span>
       )}
@@ -79,10 +85,8 @@ interface Drag {
   slot: number;
   startX: number;
   startY: number;
-  x: number;
-  y: number;
   moved: boolean;
-  lift: number;
+  touch: boolean;
   cell: number;
 }
 
@@ -99,6 +103,8 @@ interface Props {
 const PlayField = ({ game, onMove, info, help, overlay }: Props) => {
   const boardRef = useRef<HTMLDivElement>(null);
   const suppressClick = useRef(false);
+  const floating = useRef<HTMLDivElement>(null);
+  const finger = useRef({ x: 0, y: 0 });
   const lastPointer = useRef({ x: -1, y: -1 });
   const [drag, setDrag] = useState<Drag | null>(null);
   const [selected, setSelected] = useState<number | null>(null);
@@ -152,7 +158,10 @@ const PlayField = ({ game, onMove, info, help, overlay }: Props) => {
 
   // The floating piece is centred on the pointer, raised clear of a finger.
   const dragCentreY = (d: Drag, y: number) =>
-    d.lift ? y - d.lift - (SHAPES[game.tray[d.slot]!.shape].rows * d.cell) / 2 : y;
+    d.touch ? y - liftAt(y) - (SHAPES[game.tray[d.slot]!.shape].rows * d.cell) / 2 : y;
+
+  const floatAt = (d: Drag) =>
+    `translate(${finger.current.x}px, ${dragCentreY(d, finger.current.y)}px) translate(-50%, -50%)`;
 
   const startDrag = (e: React.PointerEvent<HTMLButtonElement>, i: number) => {
     if (e.button !== 0 || drag || !game.tray[i] || game.status !== 'playing') return;
@@ -162,23 +171,25 @@ const PlayField = ({ game, onMove, info, help, overlay }: Props) => {
       slot: i,
       startX: e.clientX,
       startY: e.clientY,
-      x: e.clientX,
-      y: e.clientY,
       moved: false,
-      lift: e.pointerType === 'mouse' ? 0 : TOUCH_LIFT,
+      touch: e.pointerType !== 'mouse',
       cell: pitch() - GAP,
     });
   };
 
   const moveDrag = (e: React.PointerEvent, i: number) => {
     if (drag?.slot !== i || !game.tray[i]) return;
-    const moved = drag.moved || Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) > 6;
-    if (moved) {
+    if (!drag.moved && Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) <= 4) return;
+    // The floating piece is moved directly; React only redraws when the piece would land somewhere else.
+    finger.current = { x: e.clientX, y: e.clientY };
+    if (floating.current) floating.current.style.transform = floatAt(drag);
+    const next = spotAt(game.tray[i]!, e.clientX, dragCentreY(drag, e.clientY));
+    setAim((was) => (was && next && was[0] === next[0] && was[1] === next[1] ? was : next));
+    if (!drag.moved) {
       suppressClick.current = true;
       setSelected(null);
-      setAim(spotAt(game.tray[i]!, e.clientX, dragCentreY(drag, e.clientY)));
+      setDrag({ ...drag, moved: true });
     }
-    setDrag({ ...drag, x: e.clientX, y: e.clientY, moved });
   };
 
   const endDrag = (e: React.PointerEvent, i: number) => {
@@ -314,7 +325,7 @@ const PlayField = ({ game, onMove, info, help, overlay }: Props) => {
                 if (suppressClick.current && e.detail !== 0) return;
                 select(i, e.detail === 0);
               }}
-              className={`flex h-[var(--tray-height)] touch-none items-center justify-center rounded-md border bg-background focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary ${
+              className={`flex h-[var(--tray-height)] touch-none items-center justify-center rounded-md border bg-background enabled:active:bg-secondary focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary ${
                 selected === i ? 'border-primary ring-2 ring-primary' : ''
               } ${p ? 'cursor-grab' : ''}`}
             >
@@ -336,7 +347,8 @@ const PlayField = ({ game, onMove, info, help, overlay }: Props) => {
         createPortal(
           <div
             className="pointer-events-none fixed left-0 top-0 z-50"
-            style={{ transform: `translate(${drag!.x}px, ${dragCentreY(drag!, drag!.y)}px) translate(-50%, -50%)` }}
+            ref={floating}
+            style={{ transform: floatAt(drag!), willChange: 'transform' }}
           >
             <PieceView piece={dragged} cell={`${drag!.cell}px`} />
           </div>,
