@@ -7,7 +7,7 @@ import AccountPanel from '@/games/AccountPanel';
 import { ApiError, api, useAccount, type Player } from '@/games/account';
 import { MAX_CLASS, MIN_CLASS } from '@/games/word-ladder/classDraw';
 import { CLASS_PAR } from '@/games/word-ladder/classPool';
-import { checkGuess } from '@/games/word-ladder/engine';
+import { checkGuess, starsForLadder } from '@/games/word-ladder/engine';
 import QrCode from '@/games/word-ladder/QrCode';
 import Tiles from '@/games/word-ladder/Tiles';
 
@@ -361,11 +361,11 @@ const ClassLadder = () => {
         </p>
         <div className="mt-3 flex flex-wrap gap-2">
           {v.drawn ? (
-            <Confirm label="Draw again" question="This gives everyone a new word and number, and clears the results of this round." yes="Clear and draw again" busy={busy} onYes={() => change('draw', { drawn: v.drawn })} />
+            <Confirm label="Draw again" question="This gives everyone a new word and number, and clears the results of this round. Stars already earned stay in the ranking." yes="Clear and draw again" busy={busy} onYes={() => change('draw', { drawn: v.drawn })} />
           ) : (
             <Button type="button" disabled={busy} onClick={() => change('draw', { drawn: v.drawn })}>Draw words and numbers</Button>
           )}
-          <Confirm label="Delete class" question="This permanently removes the class and everyone's results." yes="Delete class" busy={busy} onYes={async () => { if (await send('delete', { code })) open(''); }} />
+          <Confirm label="Delete class" question="This permanently removes the class and everyone's results. Stars already earned stay in the ranking." yes="Delete class" busy={busy} onYes={async () => { if (await send('delete', { code })) open(''); }} />
         </div>
         {!v.drawn && <p className="mt-2 text-sm text-muted-foreground">Draw when most students are in. Anyone who joins later gets one of the words left.</p>}
         {v.members.length > 0 && (
@@ -474,6 +474,12 @@ const ClassLadder = () => {
           <p role="status" className="mt-4 rounded-md border bg-secondary p-3 font-medium">
             Solved in {plural(steps, 'step')}{steps === p.par ? ', the fewest possible' : ''}, with {p.hints ? plural(p.hints, 'hint') : 'no hints'}.
             {own && ` You are number ${own.place} of ${v.ranking!.length} solved so far.`}
+            <span className="mt-1 block text-sm font-normal">
+              {plural(starsForLadder(steps, p.par, p.hints), 'star')}.{' '}
+              {v.me.expires
+                ? 'Guest stars are not ranked. Sign in and keep this result to count them.'
+                : <>Your best class ladder of the day counts in the <Link className="underline" to="/games/ranking?game=class">ranking</Link>.</>}
+            </span>
           </p>
         ) : (
           <div className="mt-3 flex flex-wrap gap-2">

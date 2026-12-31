@@ -6,7 +6,8 @@ import { Button } from '@/components/ui/button';
 import PlayField, { ITEM_ICONS, ITEM_NAMES } from '@/games/basin-blocks/PlayField';
 import { newGame, starsFor, type Game, type Move } from '@/games/basin-blocks/engine';
 import { CHAPTERS, LEVELS, REGIONS, SECRET_START, type Item } from '@/games/basin-blocks/levels';
-import Ranking, { type Board } from '@/games/basin-blocks/Ranking';
+import Ranking from '@/games/basin-blocks/Ranking';
+import type { Board } from '@/games/RankingTable';
 import {
   clear, hasProgress, lastOwner, load, rememberOwner, store, withGuest, withMove, withPlayer, type Run, type Save,
 } from '@/games/basin-blocks/storage';
@@ -84,7 +85,7 @@ const BasinBlocks = () => {
   });
   // ADAL sends its students here with #adal, to join the ranking with that account.
   const [fromAdal] = useState(() => window.location.hash === '#adal');
-  const [view, setView] = useState<View>(fromAdal ? 'account' : 'map');
+  const [view, setView] = useState<View>(fromAdal || window.location.hash === '#account' ? 'account' : 'map');
   /** The chapter shown on the map; null follows the player's progress. */
   const [picked, setPicked] = useState<number | null>(null);
   const [board, setBoard] = useState<Board>('levels');

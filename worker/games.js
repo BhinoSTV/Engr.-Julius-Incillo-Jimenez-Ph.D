@@ -1,6 +1,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import { newGame, play, starsFor } from '../src/games/basin-blocks/engine.ts';
 import { LEVELS } from '../src/games/basin-blocks/levels.ts';
+import { addDays, checkGuess, dailyGame, starsForLadder, today } from '../src/games/word-ladder/engine.ts';
 import { ClassLadder, GUEST_DAYS } from './ladder.js';
 import { Refusal } from './refusal.js';
 
@@ -32,6 +33,7 @@ export class GameServer extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
     this.sql = ctx.storage.sql;
+    const starsExist = this.one("SELECT 1 FROM sqlite_master WHERE name = 'ladder_stars'");
     this.sql.exec(`
       CREATE TABLE IF NOT EXISTS players (
         id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, key TEXT NOT NULL UNIQUE,
@@ -43,6 +45,10 @@ export class GameServer extends DurableObject {
         player INTEGER NOT NULL, level INTEGER NOT NULL, stars INTEGER NOT NULL, pieces INTEGER NOT NULL, at INTEGER NOT NULL,
         PRIMARY KEY (player, level));
       CREATE TABLE IF NOT EXISTS replays (player INTEGER NOT NULL, level INTEGER NOT NULL, game TEXT NOT NULL, PRIMARY KEY (player, level));
+      CREATE TABLE IF NOT EXISTS ladder_stars (
+        player INTEGER NOT NULL, game TEXT NOT NULL, day TEXT NOT NULL, stars INTEGER NOT NULL, at INTEGER NOT NULL,
+        PRIMARY KEY (player, game, day));
+      CREATE TABLE IF NOT EXISTS dailies (day TEXT PRIMARY KEY, first TEXT NOT NULL, target TEXT NOT NULL, par INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS attempts (key TEXT PRIMARY KEY, count INTEGER NOT NULL, until INTEGER NOT NULL);
     `);
     // The LMS's random ID for players who sign in from there. They have no password here.
@@ -51,6 +57,8 @@ export class GameServer extends DurableObject {
     }
     this.sql.exec('CREATE UNIQUE INDEX IF NOT EXISTS players_adal ON players (adal)');
     this.ladder = new ClassLadder(this);
+    // Class ladders solved before they earned stars count too.
+    if (!starsExist) this.ladder.award();
   }
 
   /** Wakes up to erase class ladder guests whose time is up. */
@@ -114,12 +122,13 @@ export class GameServer extends DurableObject {
       }
       if (!player) throw new Refusal(401, 'Please sign in again.');
       if (action === 'run') return this.reply(this.run(body, player));
+      if (action === 'daily') return this.reply(this.daily(body, player));
       if (action === 'delete') {
         this.limit(`login:${ip}:${player.key}`, 10, HOUR / 4);
         if (player.adal) {
           if ((await this.redeem(body.pass)) !== player.adal) throw new Refusal(403, 'Sign in to ADAL with the account you play with, then try again.');
         } else if (!(await this.matches(player, body.password))) throw new Refusal(403, 'That password is not right.');
-        for (const table of ['sessions', 'endless', 'levels', 'replays']) this.sql.exec(`DELETE FROM ${table} WHERE player = ?`, player.id);
+        for (const table of ['sessions', 'endless', 'levels', 'replays', 'ladder_stars']) this.sql.exec(`DELETE FROM ${table} WHERE player = ?`, player.id);
         this.ladder.forgetPlayer(player.id);
         this.sql.exec('DELETE FROM players WHERE id = ?', player.id);
         return this.reply({ player: null }, '');
@@ -305,18 +314,57 @@ export class GameServer extends DurableObject {
          WHERE excluded.score > score`, player.id, week(now), game.score, now);
     } else if (game.status === 'won') {
       this.sql.exec(
-        `INSERT INTO levels VALUES (?, ?, ?, ?, ?) ON CONFLICT DO UPDATE SET stars = excluded.stars, pieces = excluded.pieces, at = excluded.at
+        `INSERT INTO levels VALUES (?, ?, ?, ?, ?) ON CONFLICT DO UPDATE SET stars = excluded.stars, pieces = excluded.pieces,
+         at = CASE WHEN excluded.stars > stars THEN excluded.at ELSE at END
          WHERE excluded.pieces < pieces`, player.id, level, starsFor(game), game.placed, now);
     }
     return { score: game.score };
   }
 
-  /** The top players, plus the signed-in player's own row when lower down. Ties go to whoever got there first. */
+  /** The puzzle of a day. Kept, because working it out takes most of a request's processing time. */
+  puzzle(day) {
+    const known = this.one('SELECT * FROM dailies WHERE day = ?', day);
+    if (known) return known;
+    const { from, to, par } = dailyGame(day);
+    this.sql.exec('DELETE FROM dailies WHERE day < ?', addDays(day, -2));
+    return this.one('INSERT INTO dailies VALUES (?, ?, ?, ?) RETURNING *', day, from, to, par);
+  }
+
+  /**
+   * Records a solved daily Word Ladder. The words are checked here, but the number of hints is what the browser
+   * says. The first result of a day stays.
+   */
+  daily(body, player) {
+    this.limit(`daily:${player.id}`, 60, HOUR);
+    const { day, path, hints } = body;
+    const valid =
+      Array.isArray(path) && path.length > 1 && path.length <= 300 && path.every((w) => typeof w === 'string') &&
+      Number.isInteger(hints) && hints >= 0;
+    if (!valid) throw new Refusal(400, 'Not readable.');
+    // Yesterday's too, for a ladder finished around midnight.
+    if (day !== today() && day !== addDays(today(), -1)) throw new Refusal(422, 'Only the ladder of the day counts.');
+    const { first, target, par } = this.puzzle(day);
+    const follows = path[0] === first && path.at(-1) === target && path.every((w, i) => i === 0 || !checkGuess({ path: path.slice(0, i) }, w));
+    if (!follows) throw new Refusal(422, 'This ladder does not follow the rules.');
+    this.sql.exec("INSERT INTO ladder_stars VALUES (?, 'word', ?, ?, ?) ON CONFLICT DO NOTHING",
+      player.id, day, starsForLadder(path.length - 1, par, hints), Date.now());
+    return { stars: this.one("SELECT stars FROM ladder_stars WHERE player = ? AND game = 'word' AND day = ?", player.id, day).stars };
+  }
+
+  /** The query behind each ranking. Ties go to fewer pieces, then to whoever got there first. */
   board(name) {
+    const ladder = 'SELECT player, SUM(stars) AS score, 0 AS pieces, MAX(at) AS at FROM ladder_stars WHERE game = ? GROUP BY player';
     const boards = {
       week: ['SELECT player, score, 0 AS pieces, at FROM endless WHERE week = ?', week()],
       all: ['SELECT player, MAX(score) AS score, 0 AS pieces, at FROM endless GROUP BY player'],
       levels: ['SELECT player, SUM(stars) AS score, SUM(pieces) AS pieces, MAX(at) AS at FROM levels GROUP BY player'],
+      word: [ladder, 'word'],
+      class: [ladder, 'class'],
+      // Every star from every game. A new game with stars joins here.
+      global: [`SELECT player, SUM(stars) AS score, 0 AS pieces, MAX(at) AS at, SUM(stars * (game = 'basin')) AS basin,
+          SUM(stars * (game = 'word')) AS word, SUM(stars * (game = 'class')) AS class
+        FROM (SELECT player, 'basin' AS game, stars, at FROM levels UNION ALL SELECT player, game, stars, at FROM ladder_stars)
+        GROUP BY player`],
     };
     if (!Object.hasOwn(boards, name ?? '')) throw new Refusal(404, 'Not found.');
     return boards[name];
@@ -344,15 +392,17 @@ export class GameServer extends DurableObject {
     return own ? { place: own.place, total } : null;
   }
 
+  /** The top players, plus the signed-in player's own row when lower down. */
   ranking(board, player) {
     const [query, ...values] = this.board(board);
     const rows = this.sql.exec(
       `WITH t AS (${query}), r AS (SELECT *, ROW_NUMBER() OVER (ORDER BY score DESC, pieces, at) AS place, COUNT(*) OVER () AS total FROM t)
-       SELECT r.place, r.score, r.pieces, r.total, p.name, r.player = ? AS me FROM r JOIN players p ON p.id = r.player
+       SELECT r.*, p.name, r.player = ? AS me FROM r JOIN players p ON p.id = r.player
        WHERE r.place <= ${TOP} OR r.player = ? ORDER BY r.place`, ...values, player?.id ?? 0, player?.id ?? 0).toArray();
     return {
       total: rows[0]?.total ?? 0,
-      rows: rows.map((r) => ({ place: r.place, name: r.name, score: r.score, pieces: r.pieces, me: !!r.me })),
+      rows: rows.map((r) => ({ place: r.place, name: r.name, score: r.score, pieces: r.pieces, me: !!r.me,
+        ...(board === 'global' && { games: { basin: r.basin, word: r.word, class: r.class } }) })),
     };
   }
 }

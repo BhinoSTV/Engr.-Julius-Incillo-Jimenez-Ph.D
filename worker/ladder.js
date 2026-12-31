@@ -1,6 +1,6 @@
 import { CLASS_PAR } from '../src/games/word-ladder/classPool.ts';
 import { MAX_CLASS, MIN_CLASS, drawClass } from '../src/games/word-ladder/classDraw.ts';
-import { checkGuess, shortestPath } from '../src/games/word-ladder/engine.ts';
+import { checkGuess, shortestPath, starsForLadder } from '../src/games/word-ladder/engine.ts';
 import { Refusal } from './refusal.js';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -47,6 +47,23 @@ export class ClassLadder {
   forgetPlayer(id) {
     this.sql.exec('DELETE FROM ladder_members WHERE player = ? OR code IN (SELECT code FROM ladder_classes WHERE owner = ?)', id, id);
     this.sql.exec('DELETE FROM ladder_classes WHERE owner = ?', id);
+  }
+
+  /**
+   * Gives account holders the stars of the ladders they have solved: one member, one player, or everyone.
+   * Only the best ladder of a day counts, so drawing again and again earns nothing extra. Stars stay when the
+   * class is drawn again or deleted.
+   */
+  award({ member = null, player = null } = {}) {
+    const solved = this.sql.exec(
+      `SELECT * FROM ladder_members WHERE player IS NOT NULL AND solved IS NOT NULL
+       AND (?1 IS NULL OR id = ?1) AND (?2 IS NULL OR player = ?2)`, member, player).toArray();
+    for (const m of solved) {
+      const day = new Date(m.solved + 8 * HOUR).toISOString().slice(0, 10); // Philippine time
+      this.sql.exec(
+        `INSERT INTO ladder_stars VALUES (?, 'class', ?, ?, ?) ON CONFLICT DO UPDATE SET stars = excluded.stars, at = excluded.at
+         WHERE excluded.stars > stars`, m.player, day, starsForLadder(JSON.parse(m.path).length - 1, CLASS_PAR, m.hints), m.solved);
+    }
   }
 
   /** `who` is { player, guest, ip }: the signed-in player, the hash of the guest cookie, either or both null. */
@@ -222,6 +239,7 @@ export class ClassLadder {
     const now = Date.now();
     this.sql.exec('UPDATE ladder_members SET path = ?, started = COALESCE(started, ?), solved = ? WHERE id = ?',
       JSON.stringify(path), now, word === to ? now : null, m.id);
+    if (word === to) this.award({ member: m.id });
     return this.view(c.code, who);
   }
 
@@ -260,6 +278,7 @@ export class ClassLadder {
         `UPDATE ladder_members SET player = ?1, guest = NULL, expires = NULL WHERE guest = ?2 AND expires > ?3
          AND code NOT IN (SELECT code FROM ladder_members WHERE player = ?1)
          AND code NOT IN (SELECT code FROM ladder_classes WHERE owner = ?1)`, who.player.id, who.guest, Date.now());
+      this.award({ player: who.player.id });
     }
     return {};
   }
