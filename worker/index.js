@@ -1,5 +1,7 @@
 import { DurableObject } from 'cloudflare:workers';
 
+export { GameServer } from './games.js';
+
 const DOMAIN = 'drjuliusjimenez.com';
 const COOKIE = 'dj_visited';
 const COOKIE_MAX_AGE = 400 * 24 * 60 * 60; // the longest browsers allow
@@ -49,6 +51,7 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (url.pathname === '/api/visitors') return visitors(request, env, url);
+    if (url.pathname.startsWith('/api/games/')) return env.GAMES.get(env.GAMES.idFromName('games')).fetch(request);
     return env.ASSETS.fetch(request);
   },
 };

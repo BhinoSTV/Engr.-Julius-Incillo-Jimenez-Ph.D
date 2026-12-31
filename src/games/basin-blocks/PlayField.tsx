@@ -92,9 +92,11 @@ interface Props {
   /** Shown above the board, or beside it on wide screens. */
   info: React.ReactNode;
   help: React.ReactNode;
+  /** Covers the board, for the result of a finished game. */
+  overlay?: React.ReactNode;
 }
 
-const PlayField = ({ game, onMove, info, help }: Props) => {
+const PlayField = ({ game, onMove, info, help, overlay }: Props) => {
   const boardRef = useRef<HTMLDivElement>(null);
   const suppressClick = useRef(false);
   const lastPointer = useRef({ x: -1, y: -1 });
@@ -228,6 +230,7 @@ const PlayField = ({ game, onMove, info, help }: Props) => {
   return (
     <div onKeyDown={onKeyDown} className="bb-play select-none">
       <div className="bb-info">{info}</div>
+      <div className="bb-stage">
       <div className="bb-board relative rounded-lg bg-primary p-2">
         <div
           ref={boardRef}
@@ -288,6 +291,8 @@ const PlayField = ({ game, onMove, info, help }: Props) => {
             </span>
           </div>
         )}
+      </div>
+      {overlay}
       </div>
 
       <div className="bb-tray grid grid-cols-3 gap-2" role="group" aria-label="Pieces to place">

@@ -1,13 +1,29 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Lock, Star } from 'lucide-react';
 import GamesLayout from '../components/GamesLayout';
 import { Button } from '@/components/ui/button';
 import PlayField, { ITEM_ICONS, ITEM_NAMES } from '@/games/basin-blocks/PlayField';
 import { newGame, starsFor, type Game, type Move } from '@/games/basin-blocks/engine';
 import { LEVELS, REGIONS, type Item } from '@/games/basin-blocks/levels';
-import { load, store } from '@/games/basin-blocks/storage';
+import Ranking from '@/games/basin-blocks/Ranking';
+import {
+  clear, hasProgress, lastOwner, load, rememberOwner, store, withGuest, withMove, withPlayer, type Run, type Save,
+} from '@/games/basin-blocks/storage';
+import AccountPanel from '@/games/AccountPanel';
+import { ApiError, api, useAccount, type Player } from '@/games/account';
 
-type View = 'map' | 'adventure' | 'endless';
+type View = 'map' | 'ranking' | 'account' | 'adventure' | 'endless';
+
+const TABS: [View, string][] = [['map', 'Levels'], ['ranking', 'Ranking'], ['account', 'Account']];
+/** Placements per request; the server accepts no more. */
+const BATCH = 30;
+
+/** Sends a finished game for the server to replay. */
+async function send(run: Run) {
+  for (let from = 0; from < run.moves.length; from += BATCH) {
+    await api('run', { level: run.level, seed: run.seed, from, moves: run.moves.slice(from, from + BATCH) });
+  }
+}
 
 const ITEMS: Item[] = ['water', 'seed', 'sun'];
 const regionOf = (level: number) => {
@@ -48,80 +64,132 @@ const Goals = ({ game }: { game: Game }) => {
 };
 
 const BasinBlocks = () => {
-  const [save, setSave] = useState(load);
+  const account = useAccount();
+  const { player, state, accept, refresh } = account;
+  const [{ owner, save }, setData] = useState<{ owner: string | null; save: Save }>(() => {
+    const last = lastOwner();
+    return { owner: last, save: load(last) };
+  });
   const [view, setView] = useState<View>('map');
+  const [sent, setSent] = useState(0);
+  const sending = useRef(false);
 
-  useEffect(() => store(save), [save]);
+  const update = useCallback(
+    (change: (save: Save) => Save) => setData((d) => ({ ...d, save: change(d.save) })),
+    [],
+  );
 
-  const game = view === 'map' ? null : save[view];
+  useEffect(() => store(owner, save), [owner, save]);
+
+  const switchTo = useCallback((next: Player | null, addGuestScores: boolean) => {
+    const name = next?.name ?? null;
+    let nextSave = load(name);
+    if (next) {
+      if (addGuestScores) {
+        nextSave = withGuest(nextSave, load(null));
+        clear(null);
+      }
+      nextSave = withPlayer(nextSave, next);
+    }
+    rememberOwner(name);
+    setData({ owner: name, save: nextSave });
+  }, []);
+
+  // Follow the server's answer about who is signed in here.
+  useEffect(() => {
+    if (state === 'player' && player && player.name !== owner) switchTo(player, false);
+    else if (state === 'player' && player) update((s) => withPlayer(s, player));
+    else if (state === 'guest' && owner) switchTo(null, false);
+    // Only when the answer changes, not on every move.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state, player]);
+
+  // Send finished games. An endless game in progress waits until the player leaves or ends it.
+  const waiting = save.runs.find((r) => !(r.level === null && view === 'endless' && save.endless?.seed === r.seed && save.endless.status === 'playing'));
+  useEffect(() => {
+    if (!waiting || sending.current || !player || player.name !== owner) return;
+    sending.current = true;
+    const drop = () => {
+      // Cleared first, so that dropping this run starts the next one.
+      sending.current = false;
+      update((s) => ({ ...s, runs: s.runs.filter((r) => r.seed !== waiting.seed || r.moves.length !== waiting.moves.length) }));
+    };
+    send(waiting)
+      .then(drop)
+      .catch((e: ApiError) => {
+        // A game the server rejects will never count. Anything else is kept for the next visit.
+        if (e.status === 400 || e.status === 422) drop();
+        sending.current = false;
+        if (e.status === 401) refresh();
+      })
+      .finally(() => setSent((n) => n + 1));
+  }, [waiting, player, owner, update, refresh]);
+
+  const game = view === 'adventure' || view === 'endless' ? save[view] : null;
   const total = save.stars.reduce((a, b) => a + b, 0);
   const isOpen = (level: number) => level === 0 || save.stars[level - 1] > 0;
 
   const openLevel = (level: number) => {
     // Return to a level in progress; otherwise start it fresh.
     if (save.adventure?.level !== level || save.adventure.status !== 'playing') {
-      setSave({ ...save, adventure: newGame(level) });
+      const adventure = newGame(level);
+      update((s) => ({ ...s, adventure }));
     }
     setView('adventure');
-    window.scrollTo(0, 0);
+  };
+
+  const startEndless = () => {
+    const endless = newGame(null);
+    update((s) => ({ ...s, endless }));
   };
 
   const openEndless = () => {
-    if (save.endless?.status !== 'playing') setSave({ ...save, endless: newGame(null) });
+    if (save.endless?.status !== 'playing') startEndless();
     setView('endless');
-    window.scrollTo(0, 0);
   };
 
   const restart = () => {
-    if (view === 'adventure' && game) setSave({ ...save, adventure: newGame(game.level) });
-    if (view === 'endless') setSave({ ...save, endless: newGame(null) });
-  };
-
-  const onMove = ({ game: next }: Move) => {
-    if (next.level === null) {
-      setSave({ ...save, endless: next, bestEndless: Math.max(save.bestEndless, next.score) });
-    } else {
-      const stars = save.stars.map((n, i) => (i === next.level ? Math.max(n, starsFor(next)) : n));
-      setSave({ ...save, adventure: next, stars });
+    if (view === 'endless') startEndless();
+    else if (game) {
+      const adventure = newGame(game.level);
+      update((s) => ({ ...s, adventure }));
     }
   };
+
+  const onMove = ({ game: next }: Move) => update((s) => withMove(s, next));
 
   const map = () => {
     let level = 0;
     return (
-      <>
-        <p>
-          Fit blocks on the board and fill whole rows or columns to clear them. Collect what each level asks for and
-          follow the river down to the sea.
-        </p>
-        <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2">
-          <Button type="button" variant="outline" onClick={openEndless}>
+      <div className="flex h-full flex-col gap-2">
+        <div className="flex items-center justify-between gap-3">
+          <Button type="button" size="sm" onClick={openEndless}>
             {save.endless?.status === 'playing' ? 'Continue endless' : 'Play endless'}
           </Button>
-          <span className="text-sm text-muted-foreground">
-            Endless best: {save.bestEndless} | Stars: {total}/{LEVELS.length * 3}
+          <span className="text-right text-sm text-muted-foreground">
+            Best: {save.bestEndless} | Stars: {total}/{LEVELS.length * 3}
           </span>
         </div>
-        <ol className="mt-6 space-y-6">
+        <ol className="bb-map min-h-0 flex-1">
           {REGIONS.map((region) => (
-            <li key={region.name}>
-              <h2 className="text-lg font-bold">{region.name}</h2>
-              <p className="text-sm text-muted-foreground">{region.fact}</p>
-              <div className="relative mt-3">
-                <span className="absolute inset-x-6 top-1/2 h-2 -translate-y-1/2 rounded-full bg-[#7cc4ee]" aria-hidden="true" />
-                <ol className="relative grid grid-cols-4 gap-3">
+            <li key={region.name} className="flex min-h-0 flex-col">
+              <h2 className="truncate text-sm font-bold">{region.name}</h2>
+              <p className="bb-fact text-sm text-muted-foreground">{region.fact}</p>
+              <div className="relative mt-1 min-h-0 flex-1">
+                <span className="bb-river absolute inset-x-6 top-1/2 h-2 -translate-y-1/2 rounded-full bg-[#7cc4ee]" aria-hidden="true" />
+                <ol className="relative grid h-full gap-2 sm:gap-3">
                   {region.levels.map(() => {
                     const i = level++;
                     const open = isOpen(i);
                     const current = open && !save.stars[i];
                     return (
-                      <li key={i}>
+                      <li key={i} className="min-h-0">
                         <button
                           type="button"
                           disabled={!open}
                           onClick={() => openLevel(i)}
                           aria-label={`Level ${i + 1}, ${open ? `${save.stars[i]} of 3 stars` : 'locked'}`}
-                          className={`flex h-16 w-full flex-col items-center justify-center gap-1 rounded-lg border-2 font-bold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+                          className={`flex h-full w-full flex-col items-center justify-center gap-0.5 rounded-lg border-2 font-bold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
                             current
                               ? 'border-primary bg-primary text-primary-foreground hover:bg-primary/90'
                               : open
@@ -129,9 +197,9 @@ const BasinBlocks = () => {
                                 : 'bg-muted text-muted-foreground'
                           }`}
                         >
-                          <span className="text-lg leading-none">{i + 1}</span>
+                          <span className="text-base leading-none">{i + 1}</span>
                           {current ? (
-                            <span className="text-xs font-semibold">Play</span>
+                            <span className="text-xs font-semibold leading-tight">Play</span>
                           ) : open ? (
                             <Stars count={save.stars[i]} />
                           ) : (
@@ -146,8 +214,7 @@ const BasinBlocks = () => {
             </li>
           ))}
         </ol>
-        <p className="mt-6 text-sm text-muted-foreground">Your progress is kept in this browser only.</p>
-      </>
+      </div>
     );
   };
 
@@ -155,26 +222,38 @@ const BasinBlocks = () => {
     const won = g.status === 'won';
     const last = g.level === LEVELS.length - 1;
     const stars = starsFor(g);
+    const counts = won || g.level === null;
+    const pending = save.runs.some((r) => r.seed === g.seed && r.level === g.level);
     return (
-      <div className="mt-3 rounded-md border bg-secondary p-3 text-center">
-        <div role="status">
-          {won && <Stars count={stars} size={28} />}
-          <p className="mt-1 text-lg font-bold">
-            {won ? (last ? 'You reached the sea!' : `Level ${g.level! + 1} complete`) : 'No room left'}
-          </p>
-          <p className="text-sm">
-            {won
-              ? `${stars} of 3 stars, using ${g.placed} pieces.${
-                  stars < 3 ? ` Use ${LEVELS[g.level!].stars[0]} or fewer for three stars.` : ''
-                }`
-              : `None of the remaining pieces fit. Score: ${g.score}.`}
-          </p>
-        </div>
-        <div className="mt-3 flex flex-wrap justify-center gap-2">
-          {won && !last && <Button type="button" onClick={() => openLevel(g.level! + 1)}>Next level</Button>}
-          <Button type="button" variant={won && !last ? 'outline' : 'default'} onClick={restart}>
-            {won ? 'Play again' : 'Try again'}
-          </Button>
+      <div className="absolute inset-0 flex items-center justify-center rounded-lg bg-slate-950/50 p-2">
+        <div data-scroll className="max-h-full w-full max-w-sm overflow-y-auto rounded-md border bg-card p-3 text-center shadow-lg">
+          <div role="status">
+            {won && <Stars count={stars} size={26} />}
+            <p className="text-lg font-bold">
+              {won ? (last ? 'You reached the sea!' : `Level ${g.level! + 1} complete`) : 'No room left'}
+            </p>
+            <p className="text-sm">
+              {won
+                ? `${g.placed} pieces used.${stars < 3 ? ` Use ${LEVELS[g.level!].stars[0]} or fewer for three stars.` : ''}`
+                : `None of the remaining pieces fit. Score: ${g.score}.`}
+            </p>
+            {counts && (
+              <p className="mt-1 text-sm text-muted-foreground">
+                {!player ? 'Saved on this device.' : !g.moves ? 'Started before the ranking opened, so it is not ranked.' : pending ? 'Sending to the ranking' : 'Sent to the ranking.'}
+              </p>
+            )}
+          </div>
+          <div className="mt-2 flex flex-wrap justify-center gap-2">
+            {won && !last && <Button type="button" size="sm" onClick={() => openLevel(g.level! + 1)}>Next level</Button>}
+            <Button type="button" size="sm" variant={won && !last ? 'outline' : 'default'} onClick={restart}>
+              {won ? 'Play again' : 'Try again'}
+            </Button>
+            {counts && state !== 'unavailable' && (
+              <Button type="button" size="sm" variant="outline" onClick={() => setView(player ? 'ranking' : 'account')}>
+                {player ? 'Ranking' : 'Join the ranking'}
+              </Button>
+            )}
+          </div>
         </div>
       </div>
     );
@@ -192,27 +271,62 @@ const BasinBlocks = () => {
           <Button type="button" size="sm" variant="outline" onClick={restart}>Restart</Button>
         </div>
       </div>
-      <div className="mt-2 flex flex-wrap items-center justify-between gap-x-1 gap-y-2">
+      <div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-1 gap-y-1">
         <Goals game={g} />
         <p className="text-sm text-muted-foreground">
           {g.level === null ? `Score: ${g.score} | Best: ${save.bestEndless}` : `Pieces: ${g.placed}`}
         </p>
       </div>
-      {g.status !== 'playing' && result(g)}
     </>
   );
 
   return (
-    <GamesLayout title="Basin Blocks" backTo="/games" backLabel="Games" compact={!!game}>
+    <GamesLayout title="Basin Blocks" backTo="/games" backLabel="Games" locked>
       {!game ? (
-        <div className="mx-auto max-w-2xl rounded-lg border bg-card p-5 text-card-foreground shadow-lg sm:p-8">{map()}</div>
+        <div className="mx-auto flex h-full max-h-[56rem] max-w-2xl flex-col gap-3 rounded-lg border bg-card p-3 text-card-foreground shadow-lg sm:px-6">
+          <nav aria-label="Basin Blocks" className="grid shrink-0 grid-cols-3 border-b">
+            {TABS.map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                aria-current={view === key ? 'page' : undefined}
+                onClick={() => setView(key)}
+                className={`-mb-px truncate border-b-2 px-1 pb-2 pt-1 font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary ${
+                  view === key ? 'border-primary text-primary' : 'border-transparent text-muted-foreground hover:text-primary'
+                }`}
+              >
+                {key === 'account' && owner ? owner : label}
+              </button>
+            ))}
+          </nav>
+          <div className="min-h-0 flex-1">
+            {view === 'map' && map()}
+            {view === 'ranking' && <Ranking version={sent} signedIn={!!player} onRegister={() => setView('account')} />}
+            {view === 'account' && (
+              <div data-scroll className="h-full overflow-y-auto overscroll-contain px-1">
+                <AccountPanel
+                  state={state}
+                  player={player}
+                  guestScores={!owner && hasProgress(save)}
+                  onDelete={() => clear(owner)}
+                  onChange={(next, addGuestScores) => {
+                    switchTo(next, addGuestScores);
+                    accept(next);
+                  }}
+                  onRetry={refresh}
+                />
+              </div>
+            )}
+          </div>
+        </div>
       ) : (
-        <div className="mx-auto max-w-6xl rounded-lg border bg-card p-3 text-card-foreground shadow-lg">
+        <div className="mx-auto h-full max-w-6xl rounded-lg border bg-card p-2 text-card-foreground shadow-lg sm:p-3">
           <PlayField
             key={view + game.level}
             game={game}
             onMove={onMove}
             info={info(game)}
+            overlay={game.status !== 'playing' && result(game)}
             help={
               <p className="text-sm text-muted-foreground">
                 Drag a piece onto the board, or tap a piece and then a square. Pieces do not rotate.
