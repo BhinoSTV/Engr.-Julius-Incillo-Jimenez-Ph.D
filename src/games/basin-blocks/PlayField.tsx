@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { Droplet, Sprout, Sun, type LucideIcon } from 'lucide-react';
 import { SHAPES, SIZE, fits, fitsAnywhere, play, wouldClear, type Block, type Game, type Move, type Piece } from './engine';
 import type { Item } from './levels';
+import './layout.css';
 
 export const ITEM_ICONS: Record<Item, LucideIcon> = { water: Droplet, seed: Sprout, sun: Sun };
 export const ITEM_NAMES: Record<Item, string> = { water: 'Water', seed: 'Seedlings', sun: 'Sun' };
@@ -36,12 +37,12 @@ const Square = ({ block, className = '' }: { block: Block; className?: string })
   );
 };
 
-const PieceView = ({ piece, cell }: { piece: Piece; cell: number }) => {
+const PieceView = ({ piece, cell }: { piece: Piece; cell: string }) => {
   const s = SHAPES[piece.shape];
   return (
     <span
       className="grid"
-      style={{ gap: GAP, gridTemplateColumns: `repeat(${s.cols}, ${cell}px)`, gridTemplateRows: `repeat(${s.rows}, ${cell}px)` }}
+      style={{ gap: GAP, gridTemplateColumns: `repeat(${s.cols}, ${cell})`, gridTemplateRows: `repeat(${s.rows}, ${cell})` }}
     >
       {s.squares.map(([r, c], i) => (
         <span key={i} style={{ gridRow: r + 1, gridColumn: c + 1 }}>
@@ -88,11 +89,15 @@ interface Drag {
 interface Props {
   game: Game;
   onMove: (move: Move) => void;
+  /** Shown above the board, or beside it on wide screens. */
+  info: React.ReactNode;
+  help: React.ReactNode;
 }
 
-const PlayField = ({ game, onMove }: Props) => {
+const PlayField = ({ game, onMove, info, help }: Props) => {
   const boardRef = useRef<HTMLDivElement>(null);
   const suppressClick = useRef(false);
+  const lastPointer = useRef({ x: -1, y: -1 });
   const [drag, setDrag] = useState<Drag | null>(null);
   const [selected, setSelected] = useState<number | null>(null);
   const [aim, setAim] = useState<[number, number] | null>(null);
@@ -176,6 +181,7 @@ const PlayField = ({ game, onMove }: Props) => {
 
   const endDrag = (e: React.PointerEvent, i: number) => {
     if (drag?.slot !== i || !game.tray[i]) return;
+    lastPointer.current = { x: e.clientX, y: e.clientY };
     const spot = drag.moved ? spotAt(game.tray[i]!, e.clientX, dragCentreY(drag, e.clientY)) : null;
     setDrag(null);
     if (drag.moved) setAim(null);
@@ -220,8 +226,9 @@ const PlayField = ({ game, onMove }: Props) => {
   const dragged = drag?.moved ? game.tray[drag.slot] : null;
 
   return (
-    <div onKeyDown={onKeyDown} className="select-none">
-      <div className="relative mx-auto w-full max-w-[min(26rem,max(15rem,calc(100svh-19rem)))] rounded-lg bg-primary p-2">
+    <div onKeyDown={onKeyDown} className="bb-play select-none">
+      <div className="bb-info">{info}</div>
+      <div className="bb-board relative rounded-lg bg-primary p-2">
         <div
           ref={boardRef}
           tabIndex={0}
@@ -230,7 +237,12 @@ const PlayField = ({ game, onMove }: Props) => {
           className="grid aspect-square grid-cols-8 rounded outline-none focus-visible:ring-2 focus-visible:ring-white"
           style={{ gap: GAP, gridTemplateRows: `repeat(${SIZE}, minmax(0, 1fr))` }}
           onPointerMove={(e) => {
-            if (selected !== null && piece && e.pointerType === 'mouse') setAim(spotAt(piece, e.clientX, e.clientY));
+            // Browsers also send this when the page changes under a still mouse; that must not undo the arrow keys.
+            const still = lastPointer.current.x === e.clientX && lastPointer.current.y === e.clientY;
+            lastPointer.current = { x: e.clientX, y: e.clientY };
+            if (!still && selected !== null && piece && e.pointerType === 'mouse') {
+              setAim(spotAt(piece, e.clientX, e.clientY));
+            }
           }}
           onPointerLeave={(e) => {
             if (selected !== null && e.pointerType === 'mouse') setAim(null);
@@ -278,7 +290,7 @@ const PlayField = ({ game, onMove }: Props) => {
         )}
       </div>
 
-      <div className="mx-auto mt-3 grid max-w-[26rem] grid-cols-3 gap-2" role="group" aria-label="Pieces to place">
+      <div className="bb-tray grid grid-cols-3 gap-2" role="group" aria-label="Pieces to place">
         {game.tray.map((p, i) => {
           const stuck = !!p && !fitsAnywhere(game.board, p.shape);
           return (
@@ -297,20 +309,23 @@ const PlayField = ({ game, onMove }: Props) => {
                 if (suppressClick.current && e.detail !== 0) return;
                 select(i, e.detail === 0);
               }}
-              className={`flex h-[clamp(5.5rem,15svh,6.25rem)] touch-none items-center justify-center rounded-md border bg-background focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary ${
+              className={`flex h-[var(--tray-height)] touch-none items-center justify-center rounded-md border bg-background focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary ${
                 selected === i ? 'border-primary ring-2 ring-primary' : ''
               } ${p ? 'cursor-grab' : ''}`}
             >
               {p && (
                 <span className={dragged && drag!.slot === i ? 'opacity-20' : stuck ? 'opacity-40' : ''}>
-                  <PieceView piece={p} cell={16} />
+                  <PieceView piece={p} cell="var(--cell)" />
                 </span>
               )}
             </button>
           );
         })}
       </div>
-      <p className="sr-only" role="status">{status}</p>
+      <div className="bb-help">
+        {help}
+        <p className="sr-only" role="status">{status}</p>
+      </div>
 
       {dragged &&
         createPortal(
@@ -318,7 +333,7 @@ const PlayField = ({ game, onMove }: Props) => {
             className="pointer-events-none fixed left-0 top-0 z-50"
             style={{ transform: `translate(${drag!.x}px, ${dragCentreY(drag!, drag!.y)}px) translate(-50%, -50%)` }}
           >
-            <PieceView piece={dragged} cell={drag!.cell} />
+            <PieceView piece={dragged} cell={`${drag!.cell}px`} />
           </div>,
           document.body,
         )}

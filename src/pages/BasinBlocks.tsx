@@ -156,7 +156,7 @@ const BasinBlocks = () => {
     const last = g.level === LEVELS.length - 1;
     const stars = starsFor(g);
     return (
-      <div className="mx-auto mb-3 max-w-[26rem] rounded-md border bg-secondary p-4 text-center">
+      <div className="mt-3 rounded-md border bg-secondary p-3 text-center">
         <div role="status">
           {won && <Stars count={stars} size={28} />}
           <p className="mt-1 text-lg font-bold">
@@ -180,40 +180,48 @@ const BasinBlocks = () => {
     );
   };
 
-  return (
-    <GamesLayout title="Basin Blocks" backTo="/games" backLabel="Games">
-      <div className="mx-auto max-w-2xl rounded-lg border bg-card p-3 text-card-foreground shadow-lg sm:p-8">
-        {!game ? (
-          <div className="p-2 sm:p-0">{map()}</div>
-        ) : (
-          <>
-            <div className="mx-auto mb-3 max-w-[26rem]">
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="font-bold">
-                  {game.level === null ? 'Endless' : `Level ${game.level + 1}`}
-                  {game.level !== null && <span className="max-[359px]:hidden">: {regionOf(game.level).name}</span>}
-                </h2>
-                <div className="flex gap-2">
-                  <Button type="button" size="sm" variant="outline" onClick={() => setView('map')}>Map</Button>
-                  <Button type="button" size="sm" variant="outline" onClick={restart}>Restart</Button>
-                </div>
-              </div>
-              <div className="mt-2 flex flex-wrap items-center justify-between gap-x-1 gap-y-2">
-                <Goals game={game} />
-                <p className="text-sm text-muted-foreground">
-                  {game.level === null ? `Score: ${game.score} | Best: ${save.bestEndless}` : `Pieces: ${game.placed}`}
-                </p>
-              </div>
-            </div>
-            {game.status !== 'playing' && result(game)}
-            <PlayField key={view + game.level} game={game} onMove={onMove} />
-            <p className="mx-auto mt-3 max-w-[26rem] text-sm text-muted-foreground">
-              Drag a piece onto the board, or tap a piece and then a square. Pieces do not rotate.
-              {game.board.some((b) => b?.rock) && ' Cracked grey rocks take two clears.'}
-            </p>
-          </>
-        )}
+  const info = (g: Game) => (
+    <>
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="font-bold">
+          {g.level === null ? 'Endless' : `Level ${g.level + 1}`}
+          {g.level !== null && <span className="max-[359px]:hidden">: {regionOf(g.level).name}</span>}
+        </h2>
+        <div className="flex gap-2">
+          <Button type="button" size="sm" variant="outline" onClick={() => setView('map')}>Map</Button>
+          <Button type="button" size="sm" variant="outline" onClick={restart}>Restart</Button>
+        </div>
       </div>
+      <div className="mt-2 flex flex-wrap items-center justify-between gap-x-1 gap-y-2">
+        <Goals game={g} />
+        <p className="text-sm text-muted-foreground">
+          {g.level === null ? `Score: ${g.score} | Best: ${save.bestEndless}` : `Pieces: ${g.placed}`}
+        </p>
+      </div>
+      {g.status !== 'playing' && result(g)}
+    </>
+  );
+
+  return (
+    <GamesLayout title="Basin Blocks" backTo="/games" backLabel="Games" compact={!!game}>
+      {!game ? (
+        <div className="mx-auto max-w-2xl rounded-lg border bg-card p-5 text-card-foreground shadow-lg sm:p-8">{map()}</div>
+      ) : (
+        <div className="mx-auto max-w-6xl rounded-lg border bg-card p-3 text-card-foreground shadow-lg">
+          <PlayField
+            key={view + game.level}
+            game={game}
+            onMove={onMove}
+            info={info(game)}
+            help={
+              <p className="text-sm text-muted-foreground">
+                Drag a piece onto the board, or tap a piece and then a square. Pieces do not rotate.
+                {game.board.some((b) => b?.rock) && ' Cracked grey rocks take two clears.'}
+              </p>
+            }
+          />
+        </div>
+      )}
     </GamesLayout>
   );
 };

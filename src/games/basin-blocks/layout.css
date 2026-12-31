@@ -1,0 +1,51 @@
+/* Sizes the board from the screen so that the board and the pieces are visible together. */
+.bb-play {
+  --board: min(100%, 40rem, max(13rem, calc(100svh - 20rem)));
+  --tray-cell: 16px;
+  --tray-height: 5.75rem;
+  display: grid;
+  gap: 0.75rem;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+}
+.bb-play > * {
+  width: 100%;
+  max-width: 40rem;
+}
+.bb-play > .bb-board {
+  width: var(--board);
+}
+
+/* Shrinks the tray squares when a five-square piece would not fit its slot */
+.bb-tray > button {
+  container-type: inline-size;
+}
+.bb-tray > button > span {
+  --cell: min(var(--tray-cell), (100cqw - 1.25rem) / 5);
+}
+
+/* Roomy portrait screens, such as tablets */
+@media (min-width: 600px) and (min-height: 800px) {
+  .bb-play {
+    --board: min(100%, 40rem, calc(100svh - 23rem));
+    --tray-cell: 23px;
+    --tray-height: 8rem;
+  }
+}
+
+/* Wide screens, including phones on their side: board on the left, everything else beside it */
+@media (min-width: 560px) and (orientation: landscape) {
+  .bb-play {
+    --board: min(44rem, 100vw - 22rem, max(13rem, 100svh - 7rem));
+    column-gap: 1.25rem;
+    grid-template-columns: var(--board) minmax(0, 24rem);
+    grid-template-rows: auto auto 1fr;
+    grid-template-areas: 'board info' 'board tray' 'board help';
+    justify-content: center;
+    align-items: start;
+  }
+  .bb-play > .bb-board { grid-area: board; width: 100%; max-width: none; }
+  .bb-play > .bb-info { grid-area: info; }
+  .bb-play > .bb-tray { grid-area: tray; }
+  .bb-play > .bb-help { grid-area: help; }
+}
