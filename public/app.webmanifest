@@ -2,7 +2,7 @@
   "id": "/app",
   "name": "ADAL and JuJu’s Games",
   "short_name": "ADAL & Games",
-  "description": "Lessons and classes in ADAL, and JuJu’s Games.",
+  "description": "Lessons and classes in ADAL, the live whiteboard, and JuJu’s Games.",
   "lang": "en",
   "start_url": "/app",
   "scope": "/",

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ChevronRight, Gamepad2, GraduationCap } from 'lucide-react';
+import { ChevronRight, Gamepad2, GraduationCap, PenLine } from 'lucide-react';
 import SiteBackground from '../components/SiteBackground';
 import { inApp } from '@/lib/app';
 
@@ -18,6 +18,17 @@ const card =
  */
 const AppHome = () => {
   const [install, setInstall] = useState<InstallPrompt | null>(null);
+  const [board, setBoard] = useState('/board');
+
+  // Students join a class with its room code. An instructor signed in to ADAL goes straight to their own boards.
+  useEffect(() => {
+    fetch('/ADAL/api/session')
+      .then((response) => response.json())
+      .then(({ user }) => {
+        if (user?.role === 'teacher' || user?.role === 'admin') setBoard('/ADAL/whiteboard');
+      })
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     const previous = document.title;
@@ -58,6 +69,14 @@ const AppHome = () => {
           <span className="flex-1">
             <span className="block text-xl font-bold">ADAL</span>
             <span className="block text-muted-foreground">Your subjects, lessons, quizzes and work.</span>
+          </span>
+          <ChevronRight className="shrink-0 text-muted-foreground" aria-hidden="true" />
+        </a>
+        <a href={board} className={card}>
+          <PenLine size={36} className="shrink-0 text-primary" aria-hidden="true" />
+          <span className="flex-1">
+            <span className="block text-xl font-bold">Whiteboard</span>
+            <span className="block text-muted-foreground">Join your class and watch the board live.</span>
           </span>
           <ChevronRight className="shrink-0 text-muted-foreground" aria-hidden="true" />
         </a>
