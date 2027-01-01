@@ -4,6 +4,8 @@ import { LEVELS } from '../src/games/basin-blocks/levels.ts';
 import { addDays, checkGuess, dailyGame, starsForLadder, today } from '../src/games/word-ladder/engine.ts';
 import { MAX_MOVES, WORD_GAMES, dailyRound, play as playWords } from '../src/games/words/engine.ts';
 import { DAILY_WORTH } from '../src/games/word-ladder/worth.ts';
+import { GOOGLE_CLIENT_ID } from '../src/games/google.ts';
+import { verifyGoogleToken } from './google.js';
 import { ClassLadder, GUEST_DAYS } from './ladder.js';
 import { Refusal } from './refusal.js';
 
@@ -58,6 +60,11 @@ export class GameServer extends DurableObject {
       this.sql.exec('ALTER TABLE players ADD COLUMN adal TEXT');
     }
     this.sql.exec('CREATE UNIQUE INDEX IF NOT EXISTS players_adal ON players (adal)');
+    // A hash of the Google account ID, for players who joined with Google or linked it. Never the email or real name.
+    if (!this.one("SELECT 1 FROM pragma_table_info('players') WHERE name = 'google'")) {
+      this.sql.exec('ALTER TABLE players ADD COLUMN google TEXT');
+    }
+    this.sql.exec('CREATE UNIQUE INDEX IF NOT EXISTS players_google ON players (google)');
     this.ladder = new ClassLadder(this);
     // Class ladders solved before they earned stars count too.
     if (!starsExist) this.ladder.award();
@@ -116,6 +123,7 @@ export class GameServer extends DurableObject {
       if (action.startsWith('ladder/')) return await this.classLadder(action.slice('ladder/'.length), body, who, guestToken);
       if (action === 'register') return await this.register(body, ip);
       if (action === 'adal') return await this.adal(body);
+      if (action === 'google') return await this.google(body, ip);
       if (action === 'login') return await this.login(body, ip);
       if (action === 'recover') return await this.recover(body, ip);
       if (action === 'logout') {
@@ -123,12 +131,15 @@ export class GameServer extends DurableObject {
         return this.reply({ player: null }, '');
       }
       if (!player) throw new Refusal(401, 'Please sign in again.');
+      if (action === 'link') return await this.link(body, player, ip);
       if (action === 'run') return this.reply(this.run(body, player));
       if (action === 'daily') return this.reply(this.daily(body, player));
       if (action === 'words') return this.reply(this.words(body, player));
       if (action === 'delete') {
         this.limit(`login:${ip}:${player.key}`, 10, HOUR / 4);
-        if (player.adal) {
+        if (body.credential !== undefined) {
+          if ((await this.googleId(body, ip)) !== player.google) throw new Refusal(403, 'Choose the Google account you play with, then try again.');
+        } else if (player.adal) {
           if ((await this.redeem(body.pass)) !== player.adal) throw new Refusal(403, 'Sign in to ADAL with the account you play with, then try again.');
         } else if (!(await this.matches(player, body.password))) throw new Refusal(403, 'That password is not right.');
         for (const table of ['sessions', 'endless', 'levels', 'replays', 'ladder_stars']) this.sql.exec(`DELETE FROM ${table} WHERE player = ?`, player.id);
@@ -223,8 +234,47 @@ export class GameServer extends DurableObject {
     return this.signIn(player);
   }
 
+  /** Who a Google sign-in belongs to, as a hash of Google's ID for them. */
+  async googleId(body, ip) {
+    this.limit(`google:${ip}`, 500, HOUR);
+    let claims;
+    try {
+      claims = await verifyGoogleToken(String(body.credential ?? ''), GOOGLE_CLIENT_ID);
+    } catch {
+      throw new Refusal(503, 'Google cannot be reached right now. Please try again later.');
+    }
+    if (!claims) throw new Refusal(403, 'The Google sign-in has expired. Please try again.');
+    return sha256(`google:${claims.sub}`);
+  }
+
+  /** Signs in with any Google account. The first time, the player also chooses a name. */
+  async google(body, ip) {
+    const id = await this.googleId(body, ip);
+    const known = this.one('SELECT * FROM players WHERE google = ?', id);
+    if (known) return this.signIn(known);
+    if (body.name === undefined) return this.reply({ player: null, chooseName: true });
+    const name = this.newName(body.name);
+    this.limit(`register:${ip}`, 100, DAY);
+    const player = this.one(
+      "INSERT INTO players (name, key, salt, password, recovery, created, google) VALUES (?, ?, '', '', '', ?, ?) ON CONFLICT DO NOTHING RETURNING *",
+      name, name.toLowerCase(), Date.now(), id);
+    if (!player) throw new Refusal(409, 'That name is taken. Please choose another.');
+    return this.signIn(player);
+  }
+
+  /** Lets a signed-in player also sign in with Google from now on. */
+  async link(body, player, ip) {
+    const id = await this.googleId(body, ip);
+    const owner = this.one('SELECT id FROM players WHERE google = ?', id);
+    if (owner && owner.id !== player.id) throw new Refusal(409, 'That Google account already belongs to another player.');
+    const linked = this.one('UPDATE players SET google = ? WHERE id = ? AND (google IS NULL OR google = ?) RETURNING *', id, player.id, id);
+    if (!linked) throw new Refusal(409, 'This player is already linked to a different Google account.');
+    return this.reply({ player: this.profile(linked) });
+  }
+
   newName(value) {
     const name = cleanName(value);
+    if (name.includes('@')) throw new Refusal(400, 'Choose a nickname, not an email address. Everyone can see it.');
     if (!NAME.test(name)) throw new Refusal(400, 'Use 3 to 20 letters or numbers. Spaces, dots and dashes are fine in between.');
     if (RESERVED.test(name)) throw new Refusal(400, 'That name is reserved. Please choose another.');
     return name;
@@ -251,7 +301,12 @@ export class GameServer extends DurableObject {
 
   async login(body, ip) {
     const player = this.find(body, ip);
-    if (!player || player.adal || !(await this.matches(player, body.password))) throw new Refusal(403, 'That name and password do not match.');
+    // Names are public (rankings, and registering says when one is taken), so this gives nothing away.
+    if (!player) throw new Refusal(403, 'No player has that name. Check the spelling, or create a free account.');
+    if (!player.password) throw new Refusal(403, `This player has no password. Use the ${player.adal ? 'ADAL' : 'Google'} button to sign in.`);
+    if (!(await this.matches(player, body.password))) {
+      throw new Refusal(403, `That password is not right. Capital and small letters count.${player.google ? ' You can also use the Google button.' : ''}`);
+    }
     return this.signIn(player);
   }
 
@@ -259,7 +314,7 @@ export class GameServer extends DurableObject {
     const player = this.find(body, ip);
     const letters = String(body.recovery ?? '').toUpperCase().replace(/[^0-9A-F]/g, '');
     const code = letters.match(/.{1,5}/g)?.join('-') ?? '';
-    if (!player || player.adal || (await sha256(player.salt + code)) !== player.recovery) {
+    if (!player?.password || (await sha256(player.salt + code)) !== player.recovery) {
       throw new Refusal(403, 'That name and recovery code do not match.');
     }
     const c = await this.credentials(body.password);
@@ -274,7 +329,7 @@ export class GameServer extends DurableObject {
       if (row.level < stars.length) stars[row.level] = row.stars;
     }
     const best = this.one('SELECT MAX(score) AS score FROM endless WHERE player = ?', player.id);
-    return { name: player.name, stars, bestEndless: best?.score ?? 0, adal: !!player.adal, ranks: { levels: this.rank('levels', player), endless: this.rank('all', player) } };
+    return { name: player.name, stars, bestEndless: best?.score ?? 0, adal: !!player.adal, google: !!player.google, password: !!player.password, ranks: { levels: this.rank('levels', player), endless: this.rank('all', player) } };
   }
 
   /**

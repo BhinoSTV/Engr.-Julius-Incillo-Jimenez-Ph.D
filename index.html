@@ -2,6 +2,12 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
+    <!-- Over plain http, browsers turn off the encryption that registering and signing in need. -->
+    <script>
+      if (location.protocol === 'http:' && /(^|\.)drjuliusjimenez\.com$/.test(location.hostname)) {
+        location.replace('https:' + location.href.slice(5));
+      }
+    </script>
     <meta name="theme-color" content="#142D46" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
