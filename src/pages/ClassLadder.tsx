@@ -302,7 +302,7 @@ const ClassLadder = () => {
         ) : (
           <p className="mt-1">Sign in to create a class.</p>
         )}
-        {(!player || showAccount) && accountPanel('Create an account to make classes. No email needed.')}
+        {(!player || showAccount) && accountPanel('An account is free and lets you make classes. No email needed.')}
         {player && !showAccount && (
           <p className="mt-4 text-sm text-muted-foreground">
             Signed in as {player.name}. <button type="button" className="underline" onClick={() => setShowAccount(true)}>Account</button>
@@ -572,7 +572,7 @@ const ClassLadder = () => {
           <>
             <Link to="/games/class-ladder" className="text-sm underline">All classes</Link>
             {view ? <h2 className="mt-2 text-xl font-bold">{view.title}</h2> : !error && <p className="mt-2">Loading</p>}
-            {view && showAccount && accountPanel('With an account, your class results are kept. No email needed.')}
+            {view && showAccount && accountPanel('With a free account, your class results are kept. No email needed.')}
             {view?.role === 'visitor' && joinForm(view)}
             {view?.role === 'teacher' && teacher(view)}
             {view?.role === 'student' && student(view)}

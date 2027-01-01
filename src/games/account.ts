@@ -14,6 +14,10 @@ export interface Player {
   bestEndless: number;
   /** Signs in with an ADAL account, so has no password here. */
   adal: boolean;
+  /** Can sign in with Google. */
+  google: boolean;
+  /** Has a password here. Players who joined with Google or ADAL do not. */
+  password: boolean;
   /** Places in the rankings; null before the first score there. */
   ranks: { levels: Rank | null; endless: Rank | null };
 }
@@ -82,6 +86,7 @@ export async function adalPass(): Promise<string | null> {
 
 /** Turns the password into a key on this device, slowly on purpose. The password itself is never sent. */
 export async function stretch(name: string, password: string): Promise<string> {
+  if (!crypto.subtle) throw new ApiError(0, 'This page is not secure, so it cannot sign you in. Open it with https:// at the start of the address.');
   const bytes = (s: string) => new TextEncoder().encode(s.normalize('NFKC'));
   const account = name.normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase();
   const key = await crypto.subtle.importKey('raw', bytes(password), 'PBKDF2', false, ['deriveBits']);
