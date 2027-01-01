@@ -4,15 +4,17 @@ import GamesLayout from '../components/GamesLayout';
 import { Button } from '@/components/ui/button';
 import { useAccount } from '@/games/account';
 import RankingTable, { type Board } from '@/games/RankingTable';
+import { DAILY_WORTH } from '@/games/word-ladder/worth';
 
-const LADDER_STARS = 'Three stars for the fewest steps without hints, two for up to two extra steps or hints, and one for any other solution.';
+const ladderStars = (worth: number) =>
+  `${3 * worth} stars for the fewest steps without hints, ${2 * worth} for up to two extra steps or hints, and ${worth} for any other solution.`;
 
 /** `game` is the name in the address, ?game=. */
 const BOARDS: { game: string; board: Board; label: string; about: string; path?: string }[] = [
   { game: 'global', board: 'global', label: 'Global', about: 'Stars from every game added together. Ties go to whoever got there first.' },
   { game: 'basin', board: 'levels', label: 'Basin Blocks', path: '/games/basin-blocks', about: 'Up to three stars for each level. Ties go to whoever used fewer pieces. Endless scores earn no stars and have their own ranking in the game.' },
-  { game: 'word', board: 'word', label: 'Word Ladder', path: '/games/word-ladder', about: `Stars from the daily puzzles. ${LADDER_STARS} Practice puzzles and your own do not count.` },
-  { game: 'class', board: 'class', label: 'Class Ladder', path: '/games/class-ladder', about: `Stars from class ladders. ${LADDER_STARS} Your best ladder of each day counts.` },
+  { game: 'word', board: 'word', label: 'Word Ladder', path: '/games/word-ladder', about: `Stars from the daily puzzles. ${ladderStars(DAILY_WORTH)} Practice puzzles and your own do not count.` },
+  { game: 'class', board: 'class', label: 'Class Ladder', path: '/games/class-ladder', about: `Stars from class ladders. ${ladderStars(1)} Your best ladder of each day counts.` },
 ];
 
 const GameRanking = () => {
