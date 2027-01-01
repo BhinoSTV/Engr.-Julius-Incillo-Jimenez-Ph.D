@@ -10,6 +10,8 @@ import AppHome from "./pages/AppHome";
 import Consultation from "./pages/Consultation";
 import Games from "./pages/Games";
 import GameRanking from "./pages/GameRanking";
+import GameRules from "./pages/GameRules";
+import Report from "./pages/Report";
 import NotFound from "./pages/NotFound";
 
 // Loaded on demand: it carries the game's word list.
@@ -34,6 +36,8 @@ const App = () => (
           <Route path="/consultation" element={<Consultation />} />
           <Route path="/games" element={<Games />} />
           <Route path="/games/ranking" element={<GameRanking />} />
+          <Route path="/games/rules" element={<GameRules />} />
+          <Route path="/report" element={<Report />} />
           <Route
             path="/games/word-ladder"
             element={

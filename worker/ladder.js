@@ -33,6 +33,7 @@ export class ClassLadder {
         id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT NOT NULL, player INTEGER, guest TEXT, name TEXT NOT NULL, key TEXT NOT NULL,
         joined INTEGER NOT NULL, expires INTEGER, slot INTEGER, path TEXT, hints INTEGER NOT NULL DEFAULT 0, started INTEGER, solved INTEGER,
         UNIQUE (code, key), UNIQUE (code, player), UNIQUE (code, guest), UNIQUE (code, slot));
+      CREATE TABLE IF NOT EXISTS ladder_blocked (code TEXT NOT NULL, player INTEGER, guest TEXT);
     `);
   }
 
@@ -46,6 +47,7 @@ export class ClassLadder {
   /** Removes everything an account holds here, when the account is deleted. */
   forgetPlayer(id) {
     this.sql.exec('DELETE FROM ladder_members WHERE player = ? OR code IN (SELECT code FROM ladder_classes WHERE owner = ?)', id, id);
+    this.sql.exec('DELETE FROM ladder_blocked WHERE player = ? OR code IN (SELECT code FROM ladder_classes WHERE owner = ?)', id, id);
     this.sql.exec('DELETE FROM ladder_classes WHERE owner = ?', id);
   }
 
@@ -84,6 +86,11 @@ export class ClassLadder {
       (who.guest && this.server.one('SELECT * FROM ladder_members WHERE code = ? AND guest = ? AND expires > ?', code, who.guest, now)) ||
       null
     );
+  }
+
+  /** Whether this is the class's teacher or one of its students. */
+  belongs(code, who) {
+    return this.find(code, who).owner === who.player?.id || !!this.member(code, who);
   }
 
   owned(code, who) {
@@ -130,7 +137,7 @@ export class ClassLadder {
     const { joined } = this.server.one('SELECT COUNT(*) AS joined FROM ladder_members WHERE code = ?', c.code);
     const about = { code: c.code, title: c.title, size: c.size, joined, drawn: c.drawn };
     const board = JSON.parse(c.board ?? 'null');
-    if (c.owner === who.player?.id) return { ...about, role: 'teacher', board, members: this.results(c) };
+    if (c.owner === who.player?.id) return { ...about, role: 'teacher', board, members: this.results(c), blocked: this.blocked(c.code) };
 
     const m = this.member(c.code, who);
     if (!m) return { ...about, role: 'visitor' };
@@ -140,11 +147,15 @@ export class ClassLadder {
     if (m.started === null) this.sql.exec('UPDATE ladder_members SET started = ? WHERE id = ?', Date.now(), m.id);
     const to = JSON.parse(c.targets)[m.slot];
     const ranking = this.results(c).filter((r) => r.place)
-      .map(({ id, name, place, steps, hints, seconds }) => ({ name, place, steps, hints, seconds, me: id === m.id }));
+      .map(({ id, name, place, steps, hints, seconds }) => ({ id, name, place, steps, hints, seconds, me: id === m.id }));
     return {
       ...about, role: 'student', me, board, ranking,
       puzzle: { from: board[m.slot], to: board[to], number: to + 1, par: CLASS_PAR, path: JSON.parse(m.path), hints: m.hints, solved: m.solved !== null },
     };
+  }
+
+  blocked(code) {
+    return this.server.one('SELECT COUNT(*) AS n FROM ladder_blocked WHERE code = ?', code).n;
   }
 
   freeSlot(c) {
@@ -154,6 +165,7 @@ export class ClassLadder {
 
   create(body, who) {
     if (!who.player) throw new Refusal(401, 'Please sign in to make a class.');
+    this.server.moderation.agree(body, who.player);
     const title = clean(body.title);
     if (title.length < 2 || title.length > 60) throw new Refusal(400, 'Give the class a name of 2 to 60 characters.');
     const { size } = body;
@@ -177,6 +189,10 @@ export class ClassLadder {
     const c = this.find(body.code, who);
     if (c.owner === who.player?.id) throw new Refusal(409, 'You are the teacher of this class.');
     if (this.member(c.code, who)) return this.view(c.code, who);
+    if (this.server.one('SELECT 1 FROM ladder_blocked WHERE code = ? AND (player = ? OR guest = ?)', c.code, who.player?.id ?? 0, who.guest ?? '')) {
+      throw new Refusal(403, 'Your teacher has removed you from this class. Please talk to your teacher.');
+    }
+    this.server.moderation.agree(body, who.player);
     // Generous, because a whole class can share one internet address.
     this.server.limit(`ladder-join:${who.ip}`, 500, HOUR);
     const name = clean(body.name);
@@ -259,13 +275,24 @@ export class ClassLadder {
 
   remove(body, who) {
     const c = this.owned(body.code, who);
-    this.sql.exec('DELETE FROM ladder_members WHERE code = ? AND id = ?', c.code, Number(body.member) || 0);
+    const id = Number(body.member) || 0;
+    // A guest is known only by a cookie, so one who clears it, or uses another browser, can join again.
+    if (body.block === true) this.sql.exec('INSERT INTO ladder_blocked SELECT code, player, guest FROM ladder_members WHERE code = ? AND id = ?', c.code, id);
+    this.sql.exec('DELETE FROM ladder_members WHERE code = ? AND id = ?', c.code, id);
+    return this.view(c.code, who);
+  }
+
+  /** Lets everyone who was blocked from this class join again. */
+  unblock(body, who) {
+    const c = this.owned(body.code, who);
+    this.sql.exec('DELETE FROM ladder_blocked WHERE code = ?', c.code);
     return this.view(c.code, who);
   }
 
   delete(body, who) {
     const c = this.owned(body.code, who);
     this.sql.exec('DELETE FROM ladder_members WHERE code = ?', c.code);
+    this.sql.exec('DELETE FROM ladder_blocked WHERE code = ?', c.code);
     this.sql.exec('DELETE FROM ladder_classes WHERE code = ?', c.code);
     return {};
   }

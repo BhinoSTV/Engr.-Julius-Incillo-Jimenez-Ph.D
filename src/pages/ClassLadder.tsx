@@ -4,6 +4,10 @@ import GamesLayout from '../components/GamesLayout';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import AccountPanel from '@/games/AccountPanel';
+import NameDialog, { type Subject } from '@/games/NameDialog';
+import PersonName from '@/games/PersonName';
+import RulesTick from '@/games/RulesTick';
+import { useHidden } from '@/games/hidden';
 import { ApiError, api, useAccount, type Player } from '@/games/account';
 import { MAX_CLASS, MIN_CLASS } from '@/games/word-ladder/classDraw';
 import { CLASS_PAR } from '@/games/word-ladder/classPool';
@@ -38,6 +42,7 @@ interface Member {
   place: number | null;
 }
 interface Ranked {
+  id: number;
   name: string;
   place: number;
   steps: number;
@@ -58,7 +63,7 @@ type Me = { name: string; expires: number | null };
 type View = Summary &
   (
     | { role: 'visitor' }
-    | { role: 'teacher'; board: string[] | null; members: Member[] }
+    | { role: 'teacher'; board: string[] | null; members: Member[]; blocked: number }
     | { role: 'student'; me: Me; board?: string[]; ranking?: Ranked[]; puzzle?: Puzzle }
   );
 
@@ -105,10 +110,34 @@ const Confirm = ({ label, question, yes, busy, onYes }: { label: string; questio
   );
 };
 
+/** Like Confirm, with a choice: someone removed by mistake can join again, someone blocked cannot. */
+const Remove = ({ member, busy, onRemove }: { member: Member; busy: boolean; onRemove: (block: boolean) => void }) => {
+  const [asking, setAsking] = useState(false);
+  if (!asking) return <Button type="button" size="sm" variant="outline" disabled={busy} aria-label={`Remove ${member.name}`} onClick={() => setAsking(true)}>Remove</Button>;
+  const choose = (block: boolean) => {
+    setAsking(false);
+    onRemove(block);
+  };
+  return (
+    <div className="min-w-44 rounded-md border p-3 text-left">
+      <p className="text-sm">
+        Remove {member.name}? Their result is deleted. Block them if they should not join again.
+        {member.guest && ' A guest who uses another browser can still get back in.'}
+      </p>
+      <div className="mt-2 flex flex-wrap gap-2">
+        <Button type="button" size="sm" variant="destructive" disabled={busy} onClick={() => choose(false)}>Remove</Button>
+        <Button type="button" size="sm" variant="destructive" disabled={busy} onClick={() => choose(true)}>Remove and block</Button>
+        <Button type="button" size="sm" variant="outline" onClick={() => setAsking(false)}>Cancel</Button>
+      </div>
+    </div>
+  );
+};
+
 const ClassLadder = () => {
   const [params, setParams] = useSearchParams();
   const code = (params.get('code') ?? '').toUpperCase();
-  const { state, player, accept, refresh } = useAccount();
+  const userAccount = useAccount();
+  const { state, player, accept, refresh } = userAccount;
   // Back from signing in to ADAL (see takeReturn in account.ts).
   const [fromAdal] = useState(() => window.location.hash === '#adal');
   const [showAccount, setShowAccount] = useState(fromAdal);
@@ -119,6 +148,9 @@ const ClassLadder = () => {
   const [note, setNote] = useState('');
   const [codeText, setCodeText] = useState('');
   const [name, setName] = useState('');
+  const [agreed, setAgreed] = useState(false);
+  const [chosen, setChosen] = useState<Subject | null>(null);
+  const isHidden = useHidden();
   const [title, setTitle] = useState('');
   const [size, setSize] = useState('50');
   const [guess, setGuess] = useState('');
@@ -282,7 +314,7 @@ const ClassLadder = () => {
             className="mt-3 space-y-3"
             onSubmit={async (e) => {
               e.preventDefault();
-              const made = await send<View>('create', { title, size: Number(size) });
+              const made = await send<View>('create', { title, size: Number(size), agreed });
               if (made) open(made.code);
             }}
           >
@@ -297,6 +329,7 @@ const ClassLadder = () => {
                 {MIN_CLASS} to {MAX_CLASS}. Use your expected enrollment, so late students still have a word. It cannot be changed later.
               </span>
             </label>
+            {!player.rules && <RulesTick checked={agreed} onChange={setAgreed} />}
             <Button type="submit" disabled={busy}>Create class</Button>
           </form>
         ) : (
@@ -317,7 +350,7 @@ const ClassLadder = () => {
       {v.joined >= v.size ? (
         <p className="mt-4 rounded-md border bg-secondary p-3 font-medium">This class is full ({v.size}). Please tell your teacher.</p>
       ) : (
-        <form className="mt-4 space-y-3" onSubmit={(e) => { e.preventDefault(); change('join', { name }); }}>
+        <form className="mt-4 space-y-3" onSubmit={(e) => { e.preventDefault(); change('join', { name, agreed }); }}>
           <label className="block text-sm font-semibold">
             Your name
             <Input className="mt-1 text-base" required minLength={2} maxLength={40} autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} />
@@ -331,6 +364,7 @@ const ClassLadder = () => {
               </p>
             </div>
           )}
+          {!player?.rules && <RulesTick checked={agreed} onChange={setAgreed} />}
           <Button type="submit" disabled={busy || state === 'loading'}>{player ? `Join as ${player.name}'s account` : 'Join as guest'}</Button>
         </form>
       )}
@@ -395,12 +429,18 @@ const ClassLadder = () => {
                       </>
                     )}
                     <td className="text-right">
-                      <Confirm label="Remove" question={`Remove ${m.name}? Their result is deleted. They can join again.`} yes="Remove" busy={busy} onYes={() => change('remove', { member: m.id })} />
+                      <Remove member={m} busy={busy} onRemove={(block) => change('remove', { member: m.id, block })} />
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
+          </div>
+        )}
+        {v.blocked > 0 && (
+          <div className="mt-4 flex flex-wrap items-center gap-3 text-sm">
+            <span>{plural(v.blocked, 'student')} blocked from joining.</span>
+            <Confirm label="Unblock all" question="They can join this class again with its code." yes="Unblock all" busy={busy} onYes={() => change('unblock', {})} />
           </div>
         )}
         {v.board && (
@@ -543,8 +583,17 @@ const ClassLadder = () => {
           <p className="text-sm text-muted-foreground">Fewest steps first, then fewest hints, then least time.</p>
           <ol className="mt-2 divide-y">
             {v.ranking.map((r) => (
-              <li key={r.name} className={`flex flex-wrap justify-between gap-x-4 px-2 py-2 ${r.me ? 'bg-secondary font-semibold' : ''}`}>
-                <span>{r.place}. {r.name}</span>
+              <li key={r.id} className={`flex flex-wrap justify-between gap-x-4 px-2 py-2 ${r.me ? 'bg-secondary font-semibold' : ''}`}>
+                <span>
+                  {r.place}.{' '}
+                  <PersonName
+                    name={r.name}
+                    me={r.me}
+                    hiddenKey={`member:${r.id}`}
+                    hidden={isHidden(`member:${r.id}`)}
+                    onReport={() => setChosen({ kind: 'member', id: r.id, name: r.name })}
+                  />
+                </span>
                 <span className="text-sm">{plural(r.steps, 'step')}, {plural(r.hints, 'hint')}, {clock(r.seconds)}</span>
               </li>
             ))}
@@ -561,7 +610,8 @@ const ClassLadder = () => {
   );
 
   return (
-    <GamesLayout title="Class Ladder" backTo="/games" backLabel="Games">
+    <GamesLayout title="Class Ladder" backTo="/games" backLabel="Games" account={userAccount}>
+      {chosen && <NameDialog subject={chosen} onClose={() => setChosen(null)} />}
       <div className="mx-auto max-w-2xl rounded-lg border bg-card p-5 text-card-foreground shadow-lg sm:p-8">
         {state === 'unavailable' ? (
           <p>
@@ -573,6 +623,11 @@ const ClassLadder = () => {
             <Link to="/games/class-ladder" className="text-sm underline">All classes</Link>
             {view ? <h2 className="mt-2 text-xl font-bold">{view.title}</h2> : !error && <p className="mt-2">Loading</p>}
             {view && showAccount && accountPanel('With a free account, your class results are kept. No email needed.')}
+            {view && view.role !== 'teacher' && (
+              <button type="button" className="mt-1 text-sm text-muted-foreground underline" onClick={() => setChosen({ kind: 'class', id: view.code, name: view.title })}>
+                Report this class name
+              </button>
+            )}
             {view?.role === 'visitor' && joinForm(view)}
             {view?.role === 'teacher' && teacher(view)}
             {view?.role === 'student' && student(view)}

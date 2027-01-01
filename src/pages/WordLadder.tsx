@@ -85,7 +85,8 @@ const WordLadder = () => {
   const [customTo, setCustomTo] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
 
-  const { state, player } = useAccount();
+  const account = useAccount();
+  const { state, player } = account;
   const [ranked, setRanked] = useState(loadRanked);
   const [rankError, setRankError] = useState('');
 
@@ -371,7 +372,7 @@ const WordLadder = () => {
   const [low, high] = PAR_RANGE[length][level];
 
   return (
-    <GamesLayout title="Word Ladder" backTo="/games" backLabel="Games">
+    <GamesLayout title="Word Ladder" backTo="/games" backLabel="Games" account={account}>
       <div className="mx-auto max-w-2xl rounded-lg border bg-card p-5 text-card-foreground shadow-lg sm:p-8">
         <p className="mb-4">Change one letter at a time to turn one word into another.</p>
         <p className="mb-4 rounded-md border bg-secondary p-3 text-sm">

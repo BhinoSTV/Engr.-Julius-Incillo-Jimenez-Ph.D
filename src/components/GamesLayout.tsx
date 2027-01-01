@@ -2,6 +2,8 @@ import React, { useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import SiteBackground from './SiteBackground';
+import AccountNotice from '@/games/AccountNotice';
+import type { Player } from '@/games/account';
 
 interface Props {
   title: string;
@@ -12,10 +14,12 @@ interface Props {
    * Only elements marked data-scroll still scroll, inside themselves.
    */
   locked?: boolean;
+  /** From useAccount, on pages where people play or are ranked. Shows what the player still has to answer. */
+  account?: { player: Player | null; accept: (player: Player) => void };
   children: React.ReactNode;
 }
 
-const GamesLayout = ({ title, backTo, backLabel, locked, children }: Props) => {
+const GamesLayout = ({ title, backTo, backLabel, locked, account, children }: Props) => {
   useEffect(() => {
     const previous = document.title;
     document.title = `${title} | Julius Incillo Jimenez, PhD`;
@@ -46,6 +50,7 @@ const GamesLayout = ({ title, backTo, backLabel, locked, children }: Props) => {
   return (
     <div className={locked ? 'fixed inset-0 flex flex-col overflow-hidden' : 'min-h-screen'}>
       <SiteBackground />
+      {account?.player && <AccountNotice player={account.player} onChange={account.accept} />}
       <header className={`z-10 border-b bg-background/90 backdrop-blur-sm ${locked ? 'shrink-0' : 'sticky top-0'}`}>
         <div className={`container mx-auto flex items-center justify-between px-4 sm:px-6 ${locked ? 'py-1.5' : 'py-4'}`}>
           <Link to={backTo} className="flex items-center gap-2 text-sm text-foreground hover:underline sm:text-base">

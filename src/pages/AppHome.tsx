@@ -107,6 +107,9 @@ const AppHome = () => {
             )}
           </section>
         )}
+        <p className="text-center text-sm">
+          <Link to="/report" className="rounded bg-background/90 px-3 py-2 text-foreground underline">Report a problem</Link>
+        </p>
       </main>
     </div>
   );
