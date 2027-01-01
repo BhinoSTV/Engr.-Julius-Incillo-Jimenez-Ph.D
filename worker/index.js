@@ -52,6 +52,11 @@ export class ClassRanking extends WorkerEntrypoint {
   async ranking(board, ids) {
     return this.env.GAMES.get(this.env.GAMES.idFromName('games')).classRanking(board, ids);
   }
+
+  /** Deletes the players of accounts the LMS is deleting. */
+  async forget(ids, options) {
+    await this.env.GAMES.get(this.env.GAMES.idFromName('games')).forget(ids, options);
+  }
 }
 
 export default {

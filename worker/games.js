@@ -142,9 +142,7 @@ export class GameServer extends DurableObject {
         } else if (player.adal) {
           if ((await this.redeem(body.pass)) !== player.adal) throw new Refusal(403, 'Sign in to ADAL with the account you play with, then try again.');
         } else if (!(await this.matches(player, body.password))) throw new Refusal(403, 'That password is not right.');
-        for (const table of ['sessions', 'endless', 'levels', 'replays', 'ladder_stars']) this.sql.exec(`DELETE FROM ${table} WHERE player = ?`, player.id);
-        this.ladder.forgetPlayer(player.id);
-        this.sql.exec('DELETE FROM players WHERE id = ?', player.id);
+        this.erase(player.id);
         return this.reply({ player: null }, '');
       }
       throw new Refusal(404, 'Not found.');
@@ -152,6 +150,13 @@ export class GameServer extends DurableObject {
       if (error instanceof Refusal) return this.reply({ error: error.message }, undefined, error.status);
       throw error;
     }
+  }
+
+  /** Deletes a player with their scores, sign-ins and class ladders. */
+  erase(id) {
+    for (const table of ['sessions', 'endless', 'levels', 'replays', 'ladder_stars']) this.sql.exec(`DELETE FROM ${table} WHERE player = ?`, id);
+    this.ladder.forgetPlayer(id);
+    this.sql.exec('DELETE FROM players WHERE id = ?', id);
   }
 
   /** Changes to a class word ladder, which guests can make too. They are known by a cookie of their own. */
@@ -462,6 +467,19 @@ export class GameServer extends DurableObject {
        FROM t ${mine} ORDER BY place`, ...values, list).toArray();
     const { joined } = this.one('SELECT COUNT(*) AS joined FROM players WHERE adal IN (SELECT value FROM json_each(?))', list);
     return { joined, rows };
+  }
+
+  /**
+   * Deletes the players behind these LMS IDs, for the LMS only (see ClassRanking in index.js), when it
+   * deletes their accounts. With `keepLinked`, a player who can also sign in with Google keeps everything
+   * and only loses the tie to the LMS. IDs without a player are passed over, so asking twice is harmless.
+   */
+  forget(ids, { keepLinked = false } = {}) {
+    const players = this.sql.exec('SELECT id, google FROM players WHERE adal IN (SELECT value FROM json_each(?))', JSON.stringify(ids)).toArray();
+    for (const { id, google } of players) {
+      if (keepLinked && google) this.sql.exec('UPDATE players SET adal = NULL WHERE id = ?', id);
+      else this.erase(id);
+    }
   }
 
   /** A player's place on a board, or null before their first score there. */
