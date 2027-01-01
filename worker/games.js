@@ -2,6 +2,7 @@ import { DurableObject } from 'cloudflare:workers';
 import { newGame, play, starsFor } from '../src/games/basin-blocks/engine.ts';
 import { LEVELS } from '../src/games/basin-blocks/levels.ts';
 import { addDays, checkGuess, dailyGame, starsForLadder, today } from '../src/games/word-ladder/engine.ts';
+import { MAX_MOVES, WORD_GAMES, dailyRound, play as playWords } from '../src/games/words/engine.ts';
 import { DAILY_WORTH } from '../src/games/word-ladder/worth.ts';
 import { ClassLadder, GUEST_DAYS } from './ladder.js';
 import { Refusal } from './refusal.js';
@@ -124,6 +125,7 @@ export class GameServer extends DurableObject {
       if (!player) throw new Refusal(401, 'Please sign in again.');
       if (action === 'run') return this.reply(this.run(body, player));
       if (action === 'daily') return this.reply(this.daily(body, player));
+      if (action === 'words') return this.reply(this.words(body, player));
       if (action === 'delete') {
         this.limit(`login:${ip}:${player.key}`, 10, HOUR / 4);
         if (player.adal) {
@@ -352,20 +354,40 @@ export class GameServer extends DurableObject {
     return { stars: this.one("SELECT stars FROM ladder_stars WHERE player = ? AND game = 'word' AND day = ?", player.id, day).stars };
   }
 
+  /**
+   * Records a finished daily round of a word game (Meaning Match, Word Trail or Missing Word). The stars come from
+   * replaying the moves here. The first result of a day stays, also when it earned none.
+   */
+  words(body, player) {
+    this.limit(`words:${player.id}`, 120, HOUR);
+    const { game, day, moves } = body;
+    if (!WORD_GAMES.includes(game) || !Array.isArray(moves) || moves.length > MAX_MOVES) throw new Refusal(400, 'Not readable.');
+    // Yesterday's too, for a round finished around midnight.
+    if (day !== today() && day !== addDays(today(), -1)) throw new Refusal(422, 'Only the round of the day counts.');
+    const result = playWords(dailyRound(game, day), moves);
+    if (!result?.done) throw new Refusal(422, 'This round does not follow the rules.');
+    this.sql.exec('INSERT INTO ladder_stars VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING', player.id, game, day, result.stars, Date.now());
+    return { stars: this.one('SELECT stars FROM ladder_stars WHERE player = ? AND game = ? AND day = ?', player.id, game, day).stars };
+  }
+
   /** The query behind each ranking. Ties go to fewer pieces, then to whoever got there first. */
   board(name) {
-    const worth = `stars * CASE game WHEN 'word' THEN ${DAILY_WORTH} ELSE 1 END`;
-    const ladder = `SELECT player, SUM(${worth}) AS score, 0 AS pieces, MAX(at) AS at FROM ladder_stars WHERE game = ? GROUP BY player`;
+    const worth = `stars * CASE WHEN game IN ('word', 'match', 'trail', 'missing') THEN ${DAILY_WORTH} ELSE 1 END`;
+    const ladder = `SELECT player, SUM(${worth}) AS score, 0 AS pieces, MAX(at) AS at FROM ladder_stars WHERE game = ? AND stars > 0 GROUP BY player`;
     const boards = {
       week: ['SELECT player, score, 0 AS pieces, at FROM endless WHERE week = ?', week()],
       all: ['SELECT player, MAX(score) AS score, 0 AS pieces, at FROM endless GROUP BY player'],
       levels: ['SELECT player, SUM(stars) AS score, SUM(pieces) AS pieces, MAX(at) AS at FROM levels GROUP BY player'],
       word: [ladder, 'word'],
       class: [ladder, 'class'],
+      match: [ladder, 'match'],
+      trail: [ladder, 'trail'],
+      missing: [ladder, 'missing'],
       // Every star from every game. A new game with stars joins here.
       global: [`SELECT player, SUM(stars) AS score, 0 AS pieces, MAX(at) AS at, SUM(stars * (game = 'basin')) AS basin,
-          SUM(stars * (game = 'word')) AS word, SUM(stars * (game = 'class')) AS class
-        FROM (SELECT player, 'basin' AS game, stars, at FROM levels UNION ALL SELECT player, game, ${worth}, at FROM ladder_stars)
+          SUM(stars * (game = 'word')) AS word, SUM(stars * (game = 'class')) AS class,
+          SUM(stars * (game = 'match')) AS match, SUM(stars * (game = 'trail')) AS trail, SUM(stars * (game = 'missing')) AS missing
+        FROM (SELECT player, 'basin' AS game, stars, at FROM levels UNION ALL SELECT player, game, ${worth}, at FROM ladder_stars WHERE stars > 0)
         GROUP BY player`],
     };
     if (!Object.hasOwn(boards, name ?? '')) throw new Refusal(404, 'Not found.');
@@ -404,7 +426,7 @@ export class GameServer extends DurableObject {
     return {
       total: rows[0]?.total ?? 0,
       rows: rows.map((r) => ({ place: r.place, name: r.name, score: r.score, pieces: r.pieces, me: !!r.me,
-        ...(board === 'global' && { games: { basin: r.basin, word: r.word, class: r.class } }) })),
+        ...(board === 'global' && { games: { basin: r.basin, word: r.word, class: r.class, match: r.match, trail: r.trail, missing: r.missing } }) })),
     };
   }
 }

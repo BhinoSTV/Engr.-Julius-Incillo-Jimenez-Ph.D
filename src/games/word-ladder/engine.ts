@@ -1,5 +1,7 @@
 import { ACCEPTED, ENDPOINTS } from './words';
 
+export { addDays, today } from '../day';
+
 export type Mode = 'daily' | 'practice' | 'custom';
 export type Level = 'easy' | 'medium' | 'hard';
 export type WordLength = 3 | 4 | 5;
@@ -140,15 +142,6 @@ export function generateGame(length: WordLength, level: Level, random: () => num
     if (targets.length) return newGame(from, targets[Math.floor(random() * targets.length)]);
   }
   return null;
-}
-
-/** The puzzle day changes at midnight in Manila for every player. */
-export const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' });
-
-export function addDays(day: string, n: number): string {
-  const d = new Date(`${day}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + n);
-  return d.toISOString().slice(0, 10);
 }
 
 /** The seed matches LIFEOS, so both show the same daily puzzle. */

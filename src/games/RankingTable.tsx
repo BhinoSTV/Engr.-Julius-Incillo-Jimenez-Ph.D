@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { ApiError, api } from './account';
 
 /** The rankings the server keeps (see board in worker/games.js). */
-export type Board = 'global' | 'levels' | 'word' | 'class' | 'week' | 'all';
+export type Board = 'global' | 'levels' | 'word' | 'class' | 'match' | 'trail' | 'missing' | 'week' | 'all';
 
 interface Table {
   total: number;
@@ -13,9 +13,18 @@ interface Table {
     pieces: number;
     me: boolean;
     /** Global only: the stars from each game. */
-    games?: { basin: number; word: number; class: number };
+    games?: Record<string, number>;
   }[];
 }
+
+const GAME_NAMES: [string, string][] = [
+  ['basin', 'Basin Blocks'],
+  ['word', 'Word Ladder'],
+  ['class', 'Class Ladder'],
+  ['match', 'Meaning Match'],
+  ['trail', 'Word Trail'],
+  ['missing', 'Missing Word'],
+];
 
 const number = (n: number) => n.toLocaleString('en-US');
 
@@ -57,7 +66,7 @@ const RankingTable = ({ board, version, signedIn }: { board: Board; version?: nu
               {row.name}{row.me && ' (you)'}
               {row.games && (
                 <span className="block text-sm font-normal text-muted-foreground">
-                  Basin Blocks {number(row.games.basin)} | Word Ladder {number(row.games.word)} | Class Ladder {number(row.games.class)}
+                  {GAME_NAMES.filter(([key]) => row.games![key] > 0).map(([key, name]) => `${name} ${number(row.games![key])}`).join(' | ')}
                 </span>
               )}
             </td>
