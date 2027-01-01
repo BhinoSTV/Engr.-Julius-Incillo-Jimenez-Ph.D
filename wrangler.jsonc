@@ -8,9 +8,12 @@
     "not_found_handling": "single-page-application",
     "run_worker_first": ["/api/*"]
   },
-  // The visitor total shown in the footer. Deleting or renaming this class erases the count.
+  // VisitorCounter: the visitor total shown in the footer. GameServer: player accounts and rankings.
+  // Deleting or renaming a class erases what it holds.
   "durable_objects": {
-    "bindings": [{ "name": "VISITORS", "class_name": "VisitorCounter" }]
+    "bindings": [{ "name": "VISITORS", "class_name": "VisitorCounter" }, { "name": "GAMES", "class_name": "GameServer" }]
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["VisitorCounter"] }]
+  // The LMS at /ADAL (its own Worker), asked whether a player really is signed in there.
+  "services": [{ "binding": "ADAL", "service": "jujus-adal" }],
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["VisitorCounter"] }, { "tag": "v2", "new_sqlite_classes": ["GameServer"] }]
 }

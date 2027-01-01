@@ -1,5 +1,7 @@
 import { ACCEPTED, ENDPOINTS } from './words';
 
+export { addDays, today } from '../day';
+
 export type Mode = 'daily' | 'practice' | 'custom';
 export type Level = 'easy' | 'medium' | 'hard';
 export type WordLength = 3 | 4 | 5;
@@ -142,25 +144,22 @@ export function generateGame(length: WordLength, level: Level, random: () => num
   return null;
 }
 
-/** The puzzle day changes at midnight in Manila for every player. */
-export const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' });
-
-export function addDays(day: string, n: number): string {
-  const d = new Date(`${day}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + n);
-  return d.toISOString().slice(0, 10);
-}
-
 /** The seed matches LIFEOS, so both show the same daily puzzle. */
 export function dailyGame(day: string): Game | null {
   const game = generateGame(4, 'medium', seededRandom(`lifeos-ladder-${day}`));
   return game && { ...game, day };
 }
 
-export const lastWord = (game: Game) => game.path[game.path.length - 1];
+/** Stars for a solved ladder: 3 at par without hints, 2 with at most two extra steps or hints in all, otherwise 1. */
+export function starsForLadder(steps: number, par: number, hints: number): number {
+  const extra = Math.max(0, steps - par) + hints;
+  return extra === 0 ? 3 : extra <= 2 ? 2 : 1;
+}
+
+export const lastWord = (game: Pick<Game, 'path'>) => game.path[game.path.length - 1];
 
 /** Returns the reason a guess is not allowed, or null when it is valid. */
-export function checkGuess(game: Game, guess: string): string | null {
+export function checkGuess(game: Pick<Game, 'path'>, guess: string): string | null {
   const last = lastWord(game);
   const U = (s: string) => s.toUpperCase();
   if (!guess) return 'Type a word first.';

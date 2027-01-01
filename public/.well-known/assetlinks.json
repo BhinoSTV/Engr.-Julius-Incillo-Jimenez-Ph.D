@@ -1,0 +1,15 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.drjuliusjimenez.app",
+      "sha256_cert_fingerprints": [
+        "2B:CA:67:58:7F:A0:9A:DE:80:28:E9:84:14:15:30:30:62:A0:B3:7D:F4:56:1F:CA:86:76:CA:46:8B:D9:68:CD",
+        "FC:66:7E:5C:FF:FD:43:FB:85:6D:9F:EF:5A:0E:B5:E3:EE:29:D5:03:04:B7:3F:68:04:28:92:1C:79:80:D7:73",
+        "84:75:C0:42:19:5F:41:92:86:1C:7B:98:AB:E4:71:43:F3:73:D4:0C:55:A3:A5:9E:E8:C8:41:02:80:F1:C1:16",
+        "2C:D5:72:B8:29:4C:E8:23:25:3A:59:EE:18:79:71:0C:4E:02:E2:E1:1C:F0:29:B6:23:74:6F:E4:28:DE:25:14"
+      ]
+    }
+  }
+]

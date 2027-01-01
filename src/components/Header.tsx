@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { Home, User, FileText, Award, Mail, FlaskConical, Calendar, Gamepad2, Menu, X } from 'lucide-react';
+import { Home, User, FileText, Award, Mail, FlaskConical, Calendar, Gamepad2, GraduationCap, Menu, X } from 'lucide-react';
 import { useLocation, useNavigate } from 'react-router-dom';
+import { ADAL_PATH } from '@/lib/links';
 
 const Header = () => {
   const navigate = useNavigate();
@@ -57,7 +58,7 @@ const Header = () => {
           </div>
           
           {/* Desktop Navigation */}
-          <div className="hidden lg:flex items-center space-x-4 xl:space-x-5 2xl:space-x-7 whitespace-nowrap">
+          <div className="hidden lg:flex items-center space-x-4 xl:space-x-3 2xl:space-x-7 whitespace-nowrap">
             <button 
               onClick={() => scrollToSection('home')}
               className="flex items-center xl:space-x-2 text-foreground hover:text-primary transition-colors"
@@ -79,6 +80,13 @@ const Header = () => {
               <FlaskConical size={18} className="hidden xl:block" />
               <span>Research Lab</span>
             </button>
+            <a
+              href={ADAL_PATH}
+              className="flex items-center xl:space-x-2 text-foreground hover:text-primary transition-colors"
+            >
+              <GraduationCap size={18} className="hidden xl:block" />
+              <span>ADAL</span>
+            </a>
             <button 
               onClick={handleGames}
               className="flex items-center xl:space-x-2 text-foreground hover:text-primary transition-colors"
@@ -151,6 +159,13 @@ const Header = () => {
                 <FlaskConical size={20} />
                 <span>Research Laboratory</span>
               </button>
+              <a
+                href={ADAL_PATH}
+                className="flex items-center space-x-3 text-foreground hover:text-primary transition-colors py-2"
+              >
+                <GraduationCap size={20} />
+                <span>ADAL (classes)</span>
+              </a>
               <button 
                 onClick={handleGames}
                 className="flex items-center space-x-3 text-foreground hover:text-primary transition-colors py-2"

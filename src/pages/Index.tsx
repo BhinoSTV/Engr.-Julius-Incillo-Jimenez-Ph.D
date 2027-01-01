@@ -70,6 +70,7 @@ const Index = () => {
           <Link to="/games" className="mt-2 inline-block text-sm sm:text-base text-foreground underline">
             Games
           </Link>
+          <VisitorCount />
         </div>
       </footer>
     </div>

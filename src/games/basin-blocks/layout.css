@@ -1,0 +1,80 @@
+/* Fills the space it is given and never scrolls: the board takes whatever the other parts leave. */
+.bb-play {
+  --tray-cell: 16px;
+  --tray-height: 5.75rem;
+  display: grid;
+  height: 100%;
+  gap: 0.5rem;
+  grid-template: 'info' auto 'board' minmax(0, 1fr) 'tray' auto 'help' auto / minmax(0, 1fr);
+  touch-action: none;
+}
+.bb-info { grid-area: info; }
+.bb-tray { grid-area: tray; }
+.bb-help { grid-area: help; }
+.bb-info, .bb-tray, .bb-help { width: 100%; max-width: 44rem; margin-inline: auto; }
+.bb-stage {
+  grid-area: board;
+  position: relative;
+  display: grid;
+  place-items: center;
+  container-type: size;
+}
+.bb-board {
+  width: min(100%, 100vh - 21rem);
+}
+@supports (width: 1cqw) {
+  .bb-board { width: min(100cqw, 100cqh, 44rem); }
+}
+
+/* Shrinks the tray squares when a five-square piece would not fit its slot */
+.bb-tray > button {
+  container-type: inline-size;
+}
+.bb-tray > button > span {
+  --cell: 13px;
+}
+@supports (width: 1cqw) {
+  .bb-tray > button > span { --cell: min(var(--tray-cell), (100cqw - 1.25rem) / 5); }
+}
+
+@media (max-height: 600px) and (orientation: portrait) {
+  .bb-help > p:not(.sr-only) { display: none; }
+}
+@media (min-width: 600px) and (min-height: 800px) {
+  .bb-play {
+    --tray-cell: 23px;
+    --tray-height: 8rem;
+  }
+}
+
+/* Wide screens, including phones on their side: board on the left, everything else beside it */
+@media (min-width: 560px) and (orientation: landscape) {
+  .bb-play {
+    column-gap: 1.25rem;
+    grid-template: 'board info' auto 'board tray' auto 'board help' 1fr / min(44rem, 100vw - 20rem, 100vh - 4.5rem) minmax(0, 24rem);
+    justify-content: center;
+  }
+  @supports not (width: 1cqw) {
+    .bb-board { width: 100%; }
+  }
+}
+
+/* The level map: five regions stacked on tall screens, side by side on short wide ones */
+.bb-map {
+  display: grid;
+  gap: 0.5rem;
+  grid-template-rows: repeat(5, minmax(0, 1fr));
+}
+.bb-map ol { grid-template-columns: repeat(var(--levels), minmax(0, 1fr)); }
+.bb-fact { display: none; }
+@media (min-height: 780px) { .bb-fact { display: block; } }
+/* The smallest phones: room for the level buttons matters more than the region names */
+@media (max-width: 559px) and (max-height: 540px) { .bb-map h2 { display: none; } }
+@media (min-width: 560px) and (max-height: 560px) {
+  .bb-map {
+    grid-template: minmax(0, 1fr) / repeat(5, minmax(0, 1fr));
+  }
+  .bb-map ol { grid-template: repeat(2, minmax(0, 1fr)) / repeat(2, minmax(0, 1fr)); }
+  .bb-map ol.bb-three { grid-template: repeat(3, minmax(0, 1fr)) / minmax(0, 1fr); }
+  .bb-river { display: none; }
+}

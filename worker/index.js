@@ -1,4 +1,6 @@
-import { DurableObject } from 'cloudflare:workers';
+import { DurableObject, WorkerEntrypoint } from 'cloudflare:workers';
+
+export { GameServer } from './games.js';
 
 const DOMAIN = 'drjuliusjimenez.com';
 const COOKIE = 'dj_visited';
@@ -45,10 +47,18 @@ async function visitors(request, env, url) {
   return Response.json({ visitors: total }, { headers });
 }
 
+/** Called by the LMS's Worker over its service binding. It has no web address, so nobody else can ask. */
+export class ClassRanking extends WorkerEntrypoint {
+  async ranking(board, ids) {
+    return this.env.GAMES.get(this.env.GAMES.idFromName('games')).classRanking(board, ids);
+  }
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (url.pathname === '/api/visitors') return visitors(request, env, url);
+    if (url.pathname.startsWith('/api/games/')) return env.GAMES.get(env.GAMES.idFromName('games')).fetch(request);
     return env.ASSETS.fetch(request);
   },
 };
