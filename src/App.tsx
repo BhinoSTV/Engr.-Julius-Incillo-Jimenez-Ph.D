@@ -6,6 +6,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route } from "react-router-dom";
 import Index from "./pages/Index";
+import AppHome from "./pages/AppHome";
 import Consultation from "./pages/Consultation";
 import Games from "./pages/Games";
 import GameRanking from "./pages/GameRanking";
@@ -29,6 +30,7 @@ const App = () => (
       <BrowserRouter basename={import.meta.env.BASE_URL}>
         <Routes>
           <Route path="/" element={<Index />} />
+          <Route path="/app" element={<AppHome />} />
           <Route path="/consultation" element={<Consultation />} />
           <Route path="/games" element={<Games />} />
           <Route path="/games/ranking" element={<GameRanking />} />

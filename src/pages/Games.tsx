@@ -2,6 +2,7 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import { Trophy } from 'lucide-react';
 import GamesLayout from '../components/GamesLayout';
+import { inApp } from '@/lib/app';
 
 const LADDER = ['FIND', 'FINE', 'LINE'];
 const LadderPreview = () => (
@@ -138,7 +139,7 @@ const GAMES = [
 ];
 
 const Games = () => (
-  <GamesLayout title="Games" backTo="/" backLabel="Home">
+  <GamesLayout title="Games" backTo={inApp() ? '/app' : '/'} backLabel="Home">
     <Link
       to="/games/ranking"
       className="mx-auto mb-6 flex max-w-5xl items-center gap-4 rounded-lg border bg-card p-4 text-card-foreground shadow-lg transition-shadow hover:shadow-xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"

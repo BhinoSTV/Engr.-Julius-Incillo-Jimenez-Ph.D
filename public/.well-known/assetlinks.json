@@ -1,0 +1,10 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.drjuliusjimenez.app",
+      "sha256_cert_fingerprints": ["2C:D5:72:B8:29:4C:E8:23:25:3A:59:EE:18:79:71:0C:4E:02:E2:E1:1C:F0:29:B6:23:74:6F:E4:28:DE:25:14"]
+    }
+  }
+]
