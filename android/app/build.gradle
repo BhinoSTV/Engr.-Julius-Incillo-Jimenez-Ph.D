@@ -1,0 +1,33 @@
+plugins { id 'com.android.application' }
+
+android {
+    namespace 'com.drjuliusjimenez.app'
+    compileSdk 36
+
+    defaultConfig {
+        // Never change the ID once the app is on Google Play: it would become a different app.
+        applicationId 'com.drjuliusjimenez.app'
+        minSdk 24
+        targetSdk 36
+        // Raise both for every release.
+        versionCode 1
+        versionName '0.1'
+    }
+
+    signingConfigs {
+        release {
+            // The key stays outside the repository. See README.md.
+            storeFile System.getenv('APP_KEYSTORE') ? file(System.getenv('APP_KEYSTORE')) : null
+            storePassword System.getenv('APP_KEYSTORE_PASSWORD')
+            keyAlias 'app'
+            keyPassword System.getenv('APP_KEYSTORE_PASSWORD')
+        }
+    }
+    buildTypes { release { signingConfig signingConfigs.release } }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies { implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.6.2' }

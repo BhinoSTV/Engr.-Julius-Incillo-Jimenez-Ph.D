@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">ADAL &amp; Games</string>
+    <string name="asset_statements" translatable="false">[{\"relation\":[\"delegate_permission/common.handle_all_urls\"],\"target\":{\"namespace\":\"web\",\"site\":\"https://drjuliusjimenez.com\"}}]</string>
+    <color name="navy">#142D46</color>
+    <style name="Launch" parent="@android:style/Theme.Translucent.NoTitleBar" />
+</resources>
