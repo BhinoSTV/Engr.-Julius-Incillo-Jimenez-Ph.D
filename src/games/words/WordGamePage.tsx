@@ -61,7 +61,8 @@ const WordGamePage = ({ game, title, intro, howTo, sizeLabel, sizes, Board, resu
   const [topic, setTopic] = useState<TopicChoice>('all');
   const [practice, setPractice] = useState(() => ({ round: practiceRound(game, sizes[0], 'all'), moves: [] as Move[] }));
   const [rankError, setRankError] = useState('');
-  const { state, player } = useAccount();
+  const account = useAccount();
+  const { state, player } = account;
   const name = player?.name;
 
   const dailyGame = useMemo(() => dailyRound(game, daily.day), [game, daily.day]);
@@ -117,7 +118,7 @@ const WordGamePage = ({ game, title, intro, howTo, sizeLabel, sizes, Board, resu
   };
 
   return (
-    <GamesLayout title={title} backTo="/games" backLabel="Games">
+    <GamesLayout title={title} backTo="/games" backLabel="Games" account={account}>
       <div className="mx-auto max-w-2xl rounded-lg border bg-card p-4 text-card-foreground shadow-lg sm:p-8">
         <p className="mb-4">{intro}</p>
         <Pills label="Game mode" items={TABS} value={tab} onChange={(t) => setTab(t)} />

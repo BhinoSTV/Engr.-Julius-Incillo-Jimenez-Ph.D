@@ -7,6 +7,7 @@ import { DAILY_WORTH } from '../src/games/word-ladder/worth.ts';
 import { GOOGLE_CLIENT_ID } from '../src/games/google.ts';
 import { verifyGoogleToken } from './google.js';
 import { ClassLadder, GUEST_DAYS } from './ladder.js';
+import { Moderation, RULES } from './moderation.js';
 import { Refusal } from './refusal.js';
 
 const COOKIE = 'games_session';
@@ -66,6 +67,7 @@ export class GameServer extends DurableObject {
     }
     this.sql.exec('CREATE UNIQUE INDEX IF NOT EXISTS players_google ON players (google)');
     this.ladder = new ClassLadder(this);
+    this.moderation = new Moderation(this);
     // Class ladders solved before they earned stars count too.
     if (!starsExist) this.ladder.award();
   }
@@ -73,6 +75,7 @@ export class GameServer extends DurableObject {
   /** Wakes up to erase class ladder guests whose time is up. */
   async alarm() {
     await this.ladder.purge();
+    this.moderation.sweep();
   }
 
   one(query, ...values) {
@@ -120,6 +123,11 @@ export class GameServer extends DurableObject {
         throw new Refusal(400, 'Not readable.');
       }
 
+      if (action === 'report') return this.reply(this.moderation.report(body, who));
+      // Someone suspended can still sign in, to delete the account. Signed out, they can play as a guest.
+      if (player?.suspended && !['logout', 'delete'].includes(action)) {
+        throw new Refusal(403, 'This player account is suspended. You can sign out, or delete the account.');
+      }
       if (action.startsWith('ladder/')) return await this.classLadder(action.slice('ladder/'.length), body, who, guestToken);
       if (action === 'register') return await this.register(body, ip);
       if (action === 'adal') return await this.adal(body);
@@ -131,6 +139,11 @@ export class GameServer extends DurableObject {
         return this.reply({ player: null }, '');
       }
       if (!player) throw new Refusal(401, 'Please sign in again.');
+      if (action === 'agree') {
+        this.moderation.agree(body, player);
+        return this.reply({ player: this.profile(this.one('SELECT * FROM players WHERE id = ?', player.id)) });
+      }
+      if (action === 'rename') return await this.rename(body, player, ip);
       if (action === 'link') return await this.link(body, player, ip);
       if (action === 'run') return this.reply(this.run(body, player));
       if (action === 'daily') return this.reply(this.daily(body, player));
@@ -145,6 +158,7 @@ export class GameServer extends DurableObject {
         for (const table of ['sessions', 'endless', 'levels', 'replays', 'ladder_stars']) this.sql.exec(`DELETE FROM ${table} WHERE player = ?`, player.id);
         this.ladder.forgetPlayer(player.id);
         this.sql.exec('DELETE FROM players WHERE id = ?', player.id);
+        this.moderation.sweep();
         return this.reply({ player: null }, '');
       }
       throw new Refusal(404, 'Not found.');
@@ -163,7 +177,7 @@ export class GameServer extends DurableObject {
     }
     if (action === 'keep') return this.guestCookie(this.reply(this.ladder.keep(who)), '');
     if (action === 'forget') return this.guestCookie(this.reply({}), '');
-    if (!['create', 'draw', 'play', 'undo', 'hint', 'remove', 'delete'].includes(action)) throw new Refusal(404, 'Not found.');
+    if (!['create', 'draw', 'play', 'undo', 'hint', 'remove', 'unblock', 'delete'].includes(action)) throw new Refusal(404, 'Not found.');
     return this.reply(this.ladder[action](body, who));
   }
 
@@ -226,10 +240,11 @@ export class GameServer extends DurableObject {
     const known = this.one('SELECT * FROM players WHERE adal = ?', id);
     if (known) return this.signIn(known);
     if (body.name === undefined) return this.reply({ player: null, chooseName: true });
+    this.moderation.agree(body, null);
     const name = this.newName(body.name);
     const player = this.one(
-      "INSERT INTO players (name, key, salt, password, recovery, created, adal) VALUES (?, ?, '', '', '', ?, ?) ON CONFLICT DO NOTHING RETURNING *",
-      name, name.toLowerCase(), Date.now(), id);
+      "INSERT INTO players (name, key, salt, password, recovery, created, adal, rules) VALUES (?, ?, '', '', '', ?, ?, ?) ON CONFLICT DO NOTHING RETURNING *",
+      name, name.toLowerCase(), Date.now(), id, RULES);
     if (!player) throw new Refusal(409, 'That name is taken. Please choose another.');
     return this.signIn(player);
   }
@@ -253,11 +268,12 @@ export class GameServer extends DurableObject {
     const known = this.one('SELECT * FROM players WHERE google = ?', id);
     if (known) return this.signIn(known);
     if (body.name === undefined) return this.reply({ player: null, chooseName: true });
+    this.moderation.agree(body, null);
     const name = this.newName(body.name);
     this.limit(`register:${ip}`, 100, DAY);
     const player = this.one(
-      "INSERT INTO players (name, key, salt, password, recovery, created, google) VALUES (?, ?, '', '', '', ?, ?) ON CONFLICT DO NOTHING RETURNING *",
-      name, name.toLowerCase(), Date.now(), id);
+      "INSERT INTO players (name, key, salt, password, recovery, created, google, rules) VALUES (?, ?, '', '', '', ?, ?, ?) ON CONFLICT DO NOTHING RETURNING *",
+      name, name.toLowerCase(), Date.now(), id, RULES);
     if (!player) throw new Refusal(409, 'That name is taken. Please choose another.');
     return this.signIn(player);
   }
@@ -277,17 +293,43 @@ export class GameServer extends DurableObject {
     if (name.includes('@')) throw new Refusal(400, 'Choose a nickname, not an email address. Everyone can see it.');
     if (!NAME.test(name)) throw new Refusal(400, 'Use 3 to 20 letters or numbers. Spaces, dots and dashes are fine in between.');
     if (RESERVED.test(name)) throw new Refusal(400, 'That name is reserved. Please choose another.');
+    if (this.moderation.unavailable(name.toLowerCase())) throw new Refusal(409, 'That name is taken. Please choose another.');
     return name;
   }
 
+  /**
+   * A new nickname, for a player whose old one the administrator replaced. The password is stretched with the
+   * name (src/games/account.ts), so one that has a password sends both the old and the new result.
+   */
+  async rename(body, player, ip) {
+    if (!player.replaced) throw new Refusal(403, 'Your name cannot be changed.');
+    this.moderation.agree(body, player);
+    const name = this.newName(body.name);
+    let password = player.password;
+    if (password) {
+      this.limit(`login:${ip}:${player.key}`, 10, HOUR / 4);
+      if (!(await this.matches(player, body.password))) throw new Refusal(403, 'That password is not right.');
+      if (!HEX_256.test(body.newPassword)) throw new Refusal(400, 'Not readable.');
+      password = await sha256(player.salt + body.newPassword);
+    }
+    // Hashing lets other requests in, so the name is checked again by the table itself.
+    const key = name.toLowerCase();
+    if (this.moderation.unavailable(key)) throw new Refusal(409, 'That name is taken. Please choose another.');
+    const next = this.one(
+      'UPDATE players SET name = ?, key = ?, password = ?, shown = NULL, replaced = NULL WHERE id = ? RETURNING *', name, key, password, player.id);
+    this.moderation.sweep();
+    return this.reply({ player: this.profile(next) });
+  }
+
   async register(body, ip) {
+    this.moderation.agree(body, null);
     const name = this.newName(body.name);
     // Generous, because a whole class can share one internet address.
     this.limit(`register:${ip}`, 100, DAY);
     const c = await this.credentials(body.password);
     const player = this.one(
-      'INSERT INTO players (name, key, salt, password, recovery, created) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (key) DO NOTHING RETURNING *',
-      name, name.toLowerCase(), c.salt, c.password, c.recovery, Date.now());
+      'INSERT INTO players (name, key, salt, password, recovery, created, rules) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (key) DO NOTHING RETURNING *',
+      name, name.toLowerCase(), c.salt, c.password, c.recovery, Date.now(), RULES);
     if (!player) throw new Refusal(409, 'That name is taken. Please choose another.');
     return this.signIn(player, { recovery: c.code });
   }
@@ -329,7 +371,9 @@ export class GameServer extends DurableObject {
       if (row.level < stars.length) stars[row.level] = row.stars;
     }
     const best = this.one('SELECT MAX(score) AS score FROM endless WHERE player = ?', player.id);
-    return { name: player.name, stars, bestEndless: best?.score ?? 0, adal: !!player.adal, google: !!player.google, password: !!player.password, ranks: { levels: this.rank('levels', player), endless: this.rank('all', player) } };
+    // signIn: the name their password goes with, which differs from the one shown while a replaced name waits for a new one.
+    const standing = { id: player.id, signIn: player.key, rules: player.rules >= RULES, rename: !!player.replaced, suspended: !!player.suspended };
+    return { ...standing, name: player.name, stars, bestEndless: best?.score ?? 0, adal: !!player.adal, google: !!player.google, password: !!player.password, ranks: { levels: this.rank('levels', player), endless: this.rank('all', player) } };
   }
 
   /**
@@ -456,12 +500,26 @@ export class GameServer extends DurableObject {
   classRanking(board, ids) {
     const [query, ...values] = this.board(board);
     const list = JSON.stringify(ids);
-    const mine = 'JOIN players p ON p.id = t.player WHERE p.adal IN (SELECT value FROM json_each(?))';
+    const mine = 'JOIN players p ON p.id = t.player WHERE p.suspended IS NULL AND p.adal IN (SELECT value FROM json_each(?))';
     const rows = this.sql.exec(
       `WITH t AS (${query}) SELECT ROW_NUMBER() OVER (ORDER BY t.score DESC, t.pieces, t.at) AS place, p.name, t.score, t.pieces
        FROM t ${mine} ORDER BY place`, ...values, list).toArray();
     const { joined } = this.one('SELECT COUNT(*) AS joined FROM players WHERE adal IN (SELECT value FROM json_each(?))', list);
     return { joined, rows };
+  }
+
+  /** For the LMS's administrator only (see ClassRanking in index.js). An error is an answer, as a thrown one loses its status on the way. */
+  reports() {
+    return this.moderation.list();
+  }
+
+  decideReport(decision, id) {
+    try {
+      return this.moderation.decide(decision, Number(id));
+    } catch (error) {
+      if (error instanceof Refusal) return { error: error.message, status: error.status };
+      throw error;
+    }
   }
 
   /** A player's place on a board, or null before their first score there. */
@@ -475,12 +533,13 @@ export class GameServer extends DurableObject {
   ranking(board, player) {
     const [query, ...values] = this.board(board);
     const rows = this.sql.exec(
-      `WITH t AS (${query}), r AS (SELECT *, ROW_NUMBER() OVER (ORDER BY score DESC, pieces, at) AS place, COUNT(*) OVER () AS total FROM t)
+      `WITH t AS (${query}), r AS (SELECT *, ROW_NUMBER() OVER (ORDER BY score DESC, pieces, at) AS place, COUNT(*) OVER () AS total FROM t
+         WHERE player NOT IN (SELECT id FROM players WHERE suspended IS NOT NULL))
        SELECT r.*, p.name, r.player = ? AS me FROM r JOIN players p ON p.id = r.player
        WHERE r.place <= ${TOP} OR r.player = ? ORDER BY r.place`, ...values, player?.id ?? 0, player?.id ?? 0).toArray();
     return {
       total: rows[0]?.total ?? 0,
-      rows: rows.map((r) => ({ place: r.place, name: r.name, score: r.score, pieces: r.pieces, me: !!r.me,
+      rows: rows.map((r) => ({ place: r.place, id: r.player, name: r.name, score: r.score, pieces: r.pieces, me: !!r.me,
         ...(board === 'global' && { games: { basin: r.basin, word: r.word, class: r.class, match: r.match, trail: r.trail, missing: r.missing } }) })),
     };
   }

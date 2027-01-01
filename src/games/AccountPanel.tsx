@@ -3,6 +3,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ApiError, adalPass, api, goToAdal, stretch, type AccountState, type Player } from './account';
 import GoogleButton from './GoogleButton';
+import RulesTick from './RulesTick';
 
 type Form = 'register' | 'login' | 'recover' | 'adal' | 'google';
 
@@ -39,6 +40,7 @@ const AccountPanel = ({ state, player, guestScores, onChange, onDelete, onRetry,
   const [newCode, setNewCode] = useState('');
   const [shown, setShown] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [agreed, setAgreed] = useState(false);
   /** From Google, kept while a new player chooses a name. */
   const [credential, setCredential] = useState('');
 
@@ -65,6 +67,7 @@ const AccountPanel = ({ state, player, guestScores, onChange, onDelete, onRetry,
   /** Leaves the form ready for the next person, who may sign in here after a sign-out. */
   const joined = (next: Player) => {
     open('login');
+    setAgreed(false);
     onChange(next, guestScores && addScores);
   };
 
@@ -76,7 +79,7 @@ const AccountPanel = ({ state, player, guestScores, onChange, onDelete, onRetry,
         else setError('You are not signed in to ADAL yet. Tap Continue with ADAL.');
         return;
       }
-      const data = await api<{ player: Player | null }>('adal', { pass, name: chosen });
+      const data = await api<{ player: Player | null }>('adal', { pass, name: chosen, agreed });
       if (data.player) joined(data.player);
       else open('adal');
     });
@@ -84,7 +87,7 @@ const AccountPanel = ({ state, player, guestScores, onChange, onDelete, onRetry,
   const withGoogle = (from: string, chosen?: string) =>
     attempt(async () => {
       try {
-        const data = await api<{ player: Player | null }>('google', { credential: from, name: chosen });
+        const data = await api<{ player: Player | null }>('google', { credential: from, name: chosen, agreed });
         setCredential(data.player ? '' : from);
         if (data.player) joined(data.player);
         else open('google');
@@ -134,6 +137,7 @@ const AccountPanel = ({ state, player, guestScores, onChange, onDelete, onRetry,
         name,
         password: await stretch(name, password),
         recovery: form === 'recover' ? code : undefined,
+        agreed: form === 'register' ? agreed : undefined,
       });
       setNewCode(data.recovery ?? '');
       joined(data.player);
@@ -157,7 +161,7 @@ const AccountPanel = ({ state, player, guestScores, onChange, onDelete, onRetry,
       <div className="space-y-4">
         <div>
           <h2 className="text-lg font-bold">Signed in as {player.name}</h2>
-          <p className="text-sm text-muted-foreground">Your finished games count in the ranking.{player.adal && ' You sign in with ADAL.'}{player.google && ' You can sign in with Google.'}</p>
+          <p className="text-sm text-muted-foreground">{player.suspended ? 'This player account is suspended. Its scores are not ranked.' : 'Your finished games count in the ranking.'}{player.adal && ' You sign in with ADAL.'}{player.google && ' You can sign in with Google.'}</p>
         </div>
         {newCode && (
           <div className="rounded-md border bg-secondary p-3">
@@ -169,7 +173,7 @@ const AccountPanel = ({ state, player, guestScores, onChange, onDelete, onRetry,
             <Button type="button" size="sm" className="mt-3" onClick={() => setNewCode('')}>I saved it</Button>
           </div>
         )}
-        {!player.google && !deleting && (
+        {!player.google && !player.suspended && !deleting && (
           <div className="space-y-2 rounded-md border p-3">
             <p className="text-sm">
               <span className="font-semibold">Link your Gmail</span> to sign in with one tap, even if you forget your password. Your email is not stored or shown.
@@ -199,7 +203,7 @@ const AccountPanel = ({ state, player, guestScores, onChange, onDelete, onRetry,
             onSubmit={(e) => {
               e.preventDefault();
               remove(async () => {
-                if (!player.adal) return { password: await stretch(player.name, password) };
+                if (!player.adal) return { password: await stretch(player.signIn, password) };
                 const pass = await adalPass();
                 if (!pass) throw new ApiError(401, 'Sign in to ADAL first, then come back here to delete.');
                 return { pass };
@@ -284,6 +288,7 @@ const AccountPanel = ({ state, player, guestScores, onChange, onDelete, onRetry,
           <span>Add the guest scores on this device to my account. Untick this if someone else played them.</span>
         </label>
       )}
+      {(form === 'register' || form === 'adal' || form === 'google') && <RulesTick checked={agreed} onChange={setAgreed} />}
       {message}
       <Button type="submit" disabled={busy || state === 'loading'}>{busy ? 'Please wait' : FORMS[form].submit}</Button>
       <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm">

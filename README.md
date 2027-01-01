@@ -71,3 +71,14 @@ Yes, you can!
 To connect a domain, navigate to Project > Settings > Domains and click Connect Domain.
 
 Read more here: [Setting up a custom domain](https://docs.lovable.dev/tips-tricks/custom-domain#step-by-step-guide)
+
+## Names in the games: rules, reports and blocking
+
+Google Play requires this of apps where people can see what others typed.
+
+- **Rules** (`/games/rules`, `src/pages/GameRules.tsx`): agreed to once, before choosing a player name or making or joining a class ladder. After a change people must agree to again, raise `RULES` in `worker/moderation.js`.
+- **Report or hide**: the flag beside a name. Hiding stays on that device. `/report` is for anything else. Who sent a report is not stored.
+- **Review**: the administrator opens **Reports** in the LMS (`/ADAL/reports`), which asks this Worker through the `ClassRanking` entrypoint. A name can be kept or replaced, or the player suspended. Scores stay.
+- **Class ladders**: the teacher can remove a student and block them from joining again.
+
+Deploy this Worker before the LMS when both change.

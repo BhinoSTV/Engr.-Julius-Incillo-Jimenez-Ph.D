@@ -91,6 +91,8 @@ const BasinBlocks = () => {
   const [board, setBoard] = useState<Board>('levels');
   const [sent, setSent] = useState(0);
   const sending = useRef(false);
+  /** Who was signed in before the last change, to recognize them under a new name. */
+  const lastId = useRef<number | null>(null);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
 
@@ -125,9 +127,18 @@ const BasinBlocks = () => {
 
   // Follow the server's answer about who is signed in here.
   useEffect(() => {
-    if (state === 'player' && player && player.name !== owner) switchTo(player, false);
+    if (state === 'player' && player && player.name !== owner) {
+      // The same player under another name: the administrator replaced it, or they have just chosen a new one.
+      const renamed = owner && (owner.toLowerCase() === player.signIn || lastId.current === player.id);
+      if (renamed) {
+        store(player.name, save);
+        clear(owner);
+      }
+      switchTo(player, false);
+    }
     else if (state === 'player' && player) update((s) => withPlayer(s, player));
     else if (state === 'guest' && owner) switchTo(null, false);
+    lastId.current = player?.id ?? null;
     // Only when the answer changes, not on every move.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state, player]);
@@ -135,7 +146,7 @@ const BasinBlocks = () => {
   // Send finished games. An endless game in progress waits until the player leaves or ends it.
   const waiting = save.runs.find((r) => !(r.level === null && view === 'endless' && save.endless?.seed === r.seed && save.endless.status === 'playing'));
   useEffect(() => {
-    if (!waiting || sending.current || !player || player.name !== owner) return;
+    if (!waiting || sending.current || !player || player.suspended || player.name !== owner) return;
     sending.current = true;
     const drop = () => {
       // Cleared first, so that dropping this run starts the next one.
@@ -417,7 +428,7 @@ const BasinBlocks = () => {
   );
 
   return (
-    <GamesLayout title="Basin Blocks" backTo="/games" backLabel="Games" locked>
+    <GamesLayout title="Basin Blocks" backTo="/games" backLabel="Games" locked account={account}>
       {!game ? (
         <div className="mx-auto flex h-full max-h-[56rem] max-w-2xl flex-col gap-3 rounded-lg border bg-card p-3 text-card-foreground shadow-lg sm:px-6">
           <nav aria-label="Basin Blocks" className="grid shrink-0 grid-cols-3 border-b">

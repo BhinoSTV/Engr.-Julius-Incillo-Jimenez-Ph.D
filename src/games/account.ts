@@ -8,7 +8,16 @@ export interface Rank {
 }
 
 export interface Player {
+  /** The server's number for this player. */
+  id: number;
   name: string;
+  /** The name the password goes with. It differs from `name` only while a replaced name waits for a new one. */
+  signIn: string;
+  /** Has agreed to the current rules. */
+  rules: boolean;
+  /** The administrator replaced the name, and the player has not chosen another yet. */
+  rename: boolean;
+  suspended: boolean;
   /** Basin Blocks: best stars per level and best endless score. */
   stars: number[];
   bestEndless: number;

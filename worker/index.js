@@ -52,6 +52,15 @@ export class ClassRanking extends WorkerEntrypoint {
   async ranking(board, ids) {
     return this.env.GAMES.get(this.env.GAMES.idFromName('games')).classRanking(board, ids);
   }
+
+  /** Reported names, for the administrator. The LMS checks who is asking. */
+  async reports() {
+    return this.env.GAMES.get(this.env.GAMES.idFromName('games')).reports();
+  }
+
+  async decideReport(decision, id) {
+    return this.env.GAMES.get(this.env.GAMES.idFromName('games')).decideReport(decision, id);
+  }
 }
 
 export default {

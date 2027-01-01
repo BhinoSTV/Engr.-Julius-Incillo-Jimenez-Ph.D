@@ -25,10 +25,11 @@ const BOARDS: { game: string; board: Board; label: string; about: string; path?:
 
 const GameRanking = () => {
   const [params, setParams] = useSearchParams();
-  const { state } = useAccount();
+  const account = useAccount();
+  const { state } = account;
   const shown = BOARDS.find((b) => b.game === params.get('game')) ?? BOARDS[0];
   return (
-    <GamesLayout title="Ranking" backTo="/games" backLabel="Games">
+    <GamesLayout title="Ranking" backTo="/games" backLabel="Games" account={account}>
       <div className="mx-auto max-w-2xl rounded-lg border bg-card p-5 text-card-foreground shadow-lg sm:p-8">
         <div role="group" aria-label="Ranking" className="flex flex-wrap gap-2">
           {BOARDS.map((b) => (
@@ -42,6 +43,9 @@ const GameRanking = () => {
           {shown.path && <Link className="underline" to={shown.path}>Play {shown.label}</Link>}
         </p>
         <RankingTable board={shown.board} signedIn={state === 'player'} />
+        <p className="mt-4 text-sm text-muted-foreground">
+          Press the flag beside a name to report or hide it. <Link className="underline" to="/games/rules">Rules</Link>
+        </p>
         {state === 'guest' && (
           <p className="mt-4 border-t pt-4 text-sm">
             Only signed-in players are ranked. <Link className="font-semibold underline" to="/games/basin-blocks#account">Sign in or register</Link>

@@ -1,5 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { ApiError, api } from './account';
+import { useHidden } from './hidden';
+import NameDialog, { type Subject } from './NameDialog';
+import PersonName from './PersonName';
 
 /** The rankings the server keeps (see board in worker/games.js). */
 export type Board = 'global' | 'levels' | 'word' | 'class' | 'match' | 'trail' | 'missing' | 'week' | 'all';
@@ -8,6 +11,7 @@ interface Table {
   total: number;
   rows: {
     place: number;
+    id: number;
     name: string;
     score: number;
     pieces: number;
@@ -32,6 +36,8 @@ const number = (n: number) => n.toLocaleString('en-US');
 const RankingTable = ({ board, version, signedIn }: { board: Board; version?: number; signedIn: boolean }) => {
   const [table, setTable] = useState<Table | null>(null);
   const [error, setError] = useState('');
+  const [chosen, setChosen] = useState<Subject | null>(null);
+  const isHidden = useHidden();
 
   useEffect(() => {
     let current = true;
@@ -49,6 +55,8 @@ const RankingTable = ({ board, version, signedIn }: { board: Board; version?: nu
   if (!table) return <p className="text-muted-foreground">Loading</p>;
   if (table.rows.length === 0) return <p>No scores yet. The first place is open.</p>;
   return (
+    <>
+    {chosen && <NameDialog subject={chosen} onClose={() => setChosen(null)} />}
     <table className="w-full tabular-nums">
       <thead className="sticky top-0 bg-card text-left text-sm text-muted-foreground">
         <tr>
@@ -63,7 +71,13 @@ const RankingTable = ({ board, version, signedIn }: { board: Board; version?: nu
           <tr key={row.place} className={`border-t ${row.me ? 'bg-secondary font-bold' : ''}`}>
             <td className="py-2 pl-1">{row.place}</td>
             <td className="break-words px-2 py-2">
-              {row.name}{row.me && ' (you)'}
+              <PersonName
+                name={row.name}
+                me={row.me}
+                hiddenKey={`player:${row.id}`}
+                hidden={isHidden(`player:${row.id}`)}
+                onReport={() => setChosen({ kind: 'player', id: row.id, name: row.name })}
+              />
               {row.games && (
                 <span className="block text-sm font-normal text-muted-foreground">
                   {GAME_NAMES.filter(([key]) => row.games![key] > 0).map(([key, name]) => `${name} ${number(row.games![key])}`).join(' | ')}
@@ -76,6 +90,7 @@ const RankingTable = ({ board, version, signedIn }: { board: Board; version?: nu
         ))}
       </tbody>
     </table>
+    </>
   );
 };
 
